@@ -150,6 +150,10 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                                     // isEnabled,..)
                                     UserDetails userDetails = userDetailsService.loadUserById(userId);
                                     if (jwtService.isTokenValid(token, userDetails)) {
+                                        if (!userDetails.isAccountNonLocked()) {
+                                            log.warn("Từ chối WebSocket do tài khoản bị khóa: userId = {}", userId);
+                                            throw new MessageDeliveryException("USER_BANNED: Tài khoản đã bị khóa bởi quản trị viên");
+                                        }
                                         UsernamePasswordAuthenticationToken authentication = new UsernamePasswordAuthenticationToken(
                                                 userDetails,
                                                 null,
@@ -173,6 +177,27 @@ public class WebSocketConfig implements WebSocketMessageBrokerConfigurer {
                     if (accessor.getUser() == null) {
                         log.warn("Từ chối kết nối WebSocket: Chưa xác thực danh tính hoặc Token không hợp lệ");
                         throw new MessageDeliveryException("Unauthorized: Token không hợp lệ hoặc thiếu");
+                    }
+                } else if (accessor != null && (StompCommand.SEND.equals(accessor.getCommand()) || StompCommand.SUBSCRIBE.equals(accessor.getCommand()))) {
+                    // Kiểm tra trên từng frame gửi dữ liệu hoặc đăng ký topic xem user có vừa bị admin khóa không
+                    java.security.Principal principal = accessor.getUser();
+                    if (principal instanceof UsernamePasswordAuthenticationToken auth) {
+                        Object principalObj = auth.getPrincipal();
+                        if (principalObj instanceof UserDetailsImpl userDetails) {
+                            UUID userId = userDetails.getUserId();
+                            if (userId != null) {
+                                try {
+                                    UserDetails latest = userDetailsService.loadUserById(userId);
+                                    if (!latest.isAccountNonLocked()) {
+                                        log.warn("Chặn thao tác WebSocket ({}) vì tài khoản userId = {} đã bị khóa", accessor.getCommand(), userId);
+                                        throw new MessageDeliveryException("USER_BANNED: Tài khoản đã bị khóa bởi quản trị viên");
+                                    }
+                                } catch (MessageDeliveryException e) {
+                                    throw e;
+                                } catch (Exception ignored) {
+                                }
+                            }
+                        }
                     }
                 }
                 return message;

@@ -15,6 +15,8 @@ export const useAuthStore = defineStore('auth', {
 
   getters: {
     isLoggedIn: (s) => !!s.accessToken,
+    isAdmin: (s) => s.user?.role === 'ADMIN' || s.user?.role === 'SUPER_ADMIN',
+    isSuperAdmin: (s) => s.user?.role === 'SUPER_ADMIN',
   },
 
   // ███████████████████████████████████████████████████████████████████████████
@@ -35,14 +37,18 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async initUser() {
-      if (this.accessToken && !this.user) {
+      if (this.accessToken) {
         try {
-          this.user = await authApi.getMe()
-          if (this.user) {
+          const freshUser = await authApi.getMe()
+          if (freshUser) {
+            this.user = freshUser
             localStorage.setItem('currentUser', JSON.stringify(this.user))
           }
         } catch (e) {
           console.warn('Lỗi lấy thông tin cá nhân:', e)
+          if (e.response?.status === 401 || (e.response?.status === 403 && e.response?.data?.code === 1015)) {
+            await this.logout()
+          }
         }
       }
       return this.user

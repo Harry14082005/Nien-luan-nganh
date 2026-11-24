@@ -1,7 +1,9 @@
 <script setup>
-import { ref } from 'vue'
+import { ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+
+window.__isBannedHandling = false
 
 import AuthSidebar from '@/components/common/AuthSidebar.vue'
 import IconMail from '@/components/icons/IconMail.vue'
@@ -33,6 +35,14 @@ async function handleLogin() {
     await auth.login(emailOrPhone.value.trim(), password.value)
     const redirectUrl = route.query.redirect || '/chat'
     router.push(redirectUrl)
+    const role = auth.user?.role
+    if (role === 'ADMIN' || role === 'SUPER_ADMIN') {
+      router.push('/admin')
+    } else {
+      router.push('/chat')
+      const redirectUrl = route.query.redirect || '/chat'
+      router.push(redirectUrl)
+    }
   } catch (err) {
     console.error('Lỗi đăng nhập:', err)
     errorMessage.value =

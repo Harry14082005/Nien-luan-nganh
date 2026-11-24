@@ -16,6 +16,10 @@ const props = defineProps({
       online: true,
     }),
   },
+  showLanguage: {
+    type: Boolean,
+    default: true,
+  },
 })
 
 const emit = defineEmits(['save'])
@@ -369,30 +373,31 @@ watch(
           <div class="info-value bio-text">{{ user.description || user.bio || 'Chưa cập nhật' }}</div>
         </div>
 
-        <div class="divider"></div>
-
-        <!-- Ngôn ngữ ưa thích -->
-        <div class="info-row">
-          <div class="info-label-group">
-            <svg
-              class="info-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-            <span class="info-label">Ngôn ngữ ưa thích</span>
+        <!-- Ngôn ngữ ưa thích (chỉ hiển thị ở trang Người dùng, ẩn ở Admin) -->
+        <template v-if="showLanguage">
+          <div class="divider"></div>
+          <div class="info-row">
+            <div class="info-label-group">
+              <svg
+                class="info-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <span class="info-label">Ngôn ngữ ưa thích</span>
+            </div>
+            <div class="info-value">{{ formatLanguage(user.preferredLanguage) }}</div>
           </div>
-          <div class="info-value">{{ formatLanguage(user.preferredLanguage) }}</div>
-        </div>
+        </template>
       </div>
     </div>
 
@@ -453,7 +458,7 @@ watch(
             ></textarea>
           </div>
 
-          <div class="form-group">
+          <div v-if="showLanguage" class="form-group">
             <label>Ngôn ngữ ưa thích</label>
             <select v-model="editForm.preferredLanguage" class="form-select">
               <option value="vi">Tiếng Việt (vi)</option>
@@ -512,7 +517,9 @@ watch(
   flex-direction: column;
   gap: 24px;
   font-family: 'Quicksand', sans-serif;
-  width: 80%;
+  width: 100%;
+  max-width: 850px;
+  margin: 0 auto;
   align-self: center;
 }
 

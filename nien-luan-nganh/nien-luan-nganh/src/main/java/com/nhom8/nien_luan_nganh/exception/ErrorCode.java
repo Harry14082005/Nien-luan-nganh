@@ -89,7 +89,15 @@ public enum ErrorCode {
     CANNOT_BLOCK_YOURSELF(1119, "Không thể tự chặn chính bản thân", HttpStatus.BAD_REQUEST),
     BLOCKED_BY_USER(1120, "Bạn đã bị người dùng này chặn", HttpStatus.FORBIDDEN),
     ALREADY_BLOCKED(1121, "Người dùng này đã bị chặn từ trước", HttpStatus.BAD_REQUEST),
-    NOTIFICATION_NOT_FOUND(1122, "Không tìm thấy thông báo", HttpStatus.NOT_FOUND);
+    NOTIFICATION_NOT_FOUND(1122, "Không tìm thấy thông báo", HttpStatus.NOT_FOUND),
+
+    // --- Phân hệ Quản trị Admin (1130 - 1140) ---
+    CANNOT_MODIFY_SUPER_ADMIN(1130,
+            "Không ai có thể sửa đổi hoặc thao tác lên tài khoản Super Admin ngoại trừ chính họ", HttpStatus.FORBIDDEN),
+    CANNOT_DELETE_SUPER_ADMIN(1131, "Tài khoản Super Admin không thể bị xóa khỏi hệ thống", HttpStatus.FORBIDDEN),
+    ADMIN_CANNOT_DELETE_ADMIN(1132, "Chỉ có Super Admin mới có quyền xóa hoặc khóa tài khoản Quản trị viên khác",
+            HttpStatus.FORBIDDEN),
+    CANNOT_GRANT_SUPER_ADMIN(1133, "Chỉ có Super Admin mới có quyền cấp vai trò Super Admin", HttpStatus.FORBIDDEN);
 
     private final int code;
     private final String message;

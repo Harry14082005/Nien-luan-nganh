@@ -31,7 +31,7 @@ public class User {
     private String preferredLanguage;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "user_role", nullable = false)
+    @Column(name = "user_role", nullable = false, length = 30)
     @Builder.Default
     private UserRole role = UserRole.USER;
 

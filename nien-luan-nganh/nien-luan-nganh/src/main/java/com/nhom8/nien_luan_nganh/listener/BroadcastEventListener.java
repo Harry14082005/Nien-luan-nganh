@@ -28,5 +28,17 @@ public class BroadcastEventListener {
         // andSend: gửi dữ liệu tới destination
 
         log.info("[BROADCAST finish]");
+
+        // Đồng bộ thời gian thực cho trang Quản trị viên (Admin Dashboard) khi có tin nhắn mới
+        if (event.getDestination() != null && event.getDestination().startsWith("/topic/room.")
+                && !event.getDestination().contains(".reactions")
+                && !event.getDestination().contains(".typing")) {
+            try {
+                messagingTemplate.convertAndSend("/topic/admin.messages",
+                        (Object) java.util.Map.of("type", "NEW_MESSAGE", "timestamp", System.currentTimeMillis()));
+            } catch (Exception e) {
+                log.warn("Không thể phát sự kiện admin.messages: {}", e.getMessage());
+            }
+        }
     }
 }

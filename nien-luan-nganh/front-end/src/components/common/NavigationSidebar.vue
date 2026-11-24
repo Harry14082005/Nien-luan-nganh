@@ -15,6 +15,11 @@ const props = defineProps({
 const auth = useAuthStore()
 const { user: me } = storeToRefs(auth)
 
+const isAdmin = computed(() => {
+  const role = me.value?.role
+  return role === 'ADMIN' || role === 'SUPER_ADMIN'
+})
+
 const myInitials = computed(() => {
   const w = (me.value?.username || '').trim().split(/\s+/).filter(Boolean)
   if (!w.length) return '  '
@@ -35,6 +40,7 @@ const activeTab = computed(() => {
   if (route.path.startsWith('/chat')) return 'message'
   if (route.path.startsWith('/private-space')) return 'home'
   if (route.path.startsWith('/settings')) return 'setting'
+  if (route.path.startsWith('/admin')) return 'admin'
   return 'message'
 })
 
@@ -113,6 +119,23 @@ function navigateTo(page, targetPath) {
       >
         <div class="icon-box">
           <font-awesome-icon class="nav-icon" icon="gear" />
+          <span class="dot"></span>
+        </div>
+      </div>
+
+      <!-- Quản trị hệ thống / Admin Portal (Chỉ hiển thị cho Quản trị viên) -->
+      <div
+        v-if="isAdmin"
+        class="nav-item"
+        :class="{ active: activeTab === 'admin' }"
+        title="Trung tâm quản trị (Admin)"
+        role="button"
+        tabindex="0"
+        @click="navigateTo('admin', '/admin')"
+        @keydown.enter="navigateTo('admin', '/admin')"
+      >
+        <div class="icon-box">
+          <font-awesome-icon class="nav-icon" icon="user-shield" />
           <span class="dot"></span>
         </div>
       </div>

@@ -160,8 +160,20 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
         @Query("SELECT COUNT(m) FROM Message m WHERE m.createdAt >= :start AND m.createdAt < :end")
         long countByCreatedAtRange(@Param("start") LocalDateTime start, @Param("end") LocalDateTime end);
 
+        long countByCreatedAtGreaterThanEqual(LocalDateTime start);
+
+        @Query(value = "SELECT DATE(created_at) as msg_date, COUNT(*) as cnt " +
+                        "FROM messages " +
+                        "WHERE created_at >= :startDate " +
+                        "GROUP BY DATE(created_at) " +
+                        "ORDER BY msg_date ASC", nativeQuery = true)
+        List<Object[]> countMessagesGroupedByDate(@Param("startDate") LocalDateTime startDate);
+
         // 2. Thống kê theo loại tin nhắn (TEXT, IMAGE, FILE...)
         long countByMessageType(MessageType messageType);
+
+        @Query(value = "SELECT COUNT(*) FROM messages WHERE created_at >= :start AND message_type IN ('IMAGE', 'FILE')", nativeQuery = true)
+        long countMediaMessagesToday(@Param("start") LocalDateTime start);
 
         // Đếm số tin nhắn chưa đọc theo từng phòng chat trong 1 câu query gộp.
         // Hỗ trợ trường hợp lastReadMessageId là ID của Message, Poll hoặc Reminder.

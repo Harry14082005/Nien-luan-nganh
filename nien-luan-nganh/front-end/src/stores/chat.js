@@ -72,6 +72,7 @@ function saveRoomOverrides(overrides) {
 function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existingRooms = []) {
   const merged = backendRooms.map((r) => {
     const rId = String(r.roomId)
+    const ov = overrides?.[rId]
     const existing = existingRooms.find((old) => String(old.roomId) === rId)
     const isOnline = r.isOnline !== undefined && r.isOnline !== null ? r.isOnline : (existing?.isOnline || false)
     const lastSeenAt = r.lastSeenAt || existing?.lastSeenAt || null
@@ -103,7 +104,6 @@ function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existi
       }
     }
 
-    const ov = overrides?.[rId]
     const effectiveRequireApproval =
       ov && ov.requireApproval !== undefined
         ? Boolean(ov.requireApproval)
@@ -915,6 +915,40 @@ export const useChatStore = defineStore('chat', {
         } catch (e) {
           console.warn('Lỗi lưu currentUser:', e)
         }
+      }
+    },
+
+    // 1.9.1 Cập nhật thông tin người dùng (Tên) thời gian thực
+    updateUserProfile(userId, profile) {
+      if (!userId || !profile) return
+      const targetId = String(userId).toLowerCase()
+      const newName = profile.username || profile.name
+
+      if (newName) {
+        this.rooms = this.rooms.map((room) => {
+          if (room.roomType === 'DIRECT' && room.peerId && String(room.peerId).toLowerCase() === targetId) {
+            return {
+              ...room,
+              roomName: newName,
+              name: newName,
+            }
+          }
+          return room
+        })
+
+        this.messages = this.messages.map((msg) => {
+          if (msg.sender && String(msg.sender.userId).toLowerCase() === targetId) {
+            return {
+              ...msg,
+              sender: {
+                ...msg.sender,
+                username: newName,
+                name: newName,
+              },
+            }
+          }
+          return msg
+        })
       }
     },
 

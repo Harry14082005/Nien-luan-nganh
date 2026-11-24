@@ -108,6 +108,15 @@ public class UserPresenceService {
     }
 
     /**
+     * Lấy tổng số lượng người dùng đang trực tuyến (Online) trong toàn hệ thống.
+     */
+    public long getOnlineUserCount() {
+        return userSessions.entrySet().stream()
+                .filter(e -> e.getValue() != null && !e.getValue().isEmpty())
+                .count();
+    }
+
+    /**
      * Lấy số lượng session đang kết nối của người dùng (phục vụ giám sát và kiểm
      * thử).
      */

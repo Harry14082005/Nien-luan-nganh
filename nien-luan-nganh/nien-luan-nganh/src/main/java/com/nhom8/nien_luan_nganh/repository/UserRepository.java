@@ -49,6 +49,10 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     List<User> findByRole(UserRole role);
 
+    long countByCreatedAtGreaterThanEqual(LocalDateTime start);
+
+    long countByCreatedAtGreaterThanEqualAndCreatedAtLessThan(LocalDateTime start, LocalDateTime end);
+
     // cap nhat thoi gian online
     @Modifying
     @Transactional

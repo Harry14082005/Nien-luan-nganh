@@ -13,6 +13,21 @@ http.interceptors.response.use(
   async (err) => {
     const { response, config } = err;
     const isAuthCall = config?.url?.startsWith("/auth/");
+
+    // Xử lý tức thì khi tài khoản bị Admin khóa
+    if (response?.status === 403 && (response?.data?.code === 1015 || String(response?.data?.message || '').toLowerCase().includes("khóa") || String(response?.data || '').includes("USER_BANNED"))) {
+      if (!window.__isBannedHandling) {
+        window.__isBannedHandling = true;
+        try {
+          localStorage.clear();
+          sessionStorage.clear();
+        } catch {}
+        alert(response.data?.message || "Tài khoản của bạn đã bị khóa bởi quản trị viên.");
+        location.href = "/login";
+      }
+      return Promise.reject(err);
+    }
+
     if (response?.status === 401 && !isAuthCall && !config._retry) {
       config._retry = true;
       try {
