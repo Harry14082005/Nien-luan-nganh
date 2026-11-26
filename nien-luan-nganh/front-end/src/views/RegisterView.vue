@@ -72,8 +72,13 @@ async function handleRegister() {
   }
 }
 
+const isSlidingToLogin = ref(false)
 function goToLogin() {
-  router.push('/login')
+  if (isSlidingToLogin.value) return
+  isSlidingToLogin.value = true
+  setTimeout(() => {
+    router.push('/login')
+  }, 180)
 }
 </script>
 
@@ -83,14 +88,17 @@ function goToLogin() {
 
     <main class="auth-main">
       <div class="auth-card">
-        <p class="auth-label">BẮT ĐẦU CÙNG BLUESPACE</p>
+        <!-- [RESPONSIVE] Logo thương hiệu canh thẳng hàng trong auth-card trên Tablet & Mobile -->
+        <div class="auth-mobile-brand">feam.</div>
+        <p class="auth-label">BẮT ĐẦU CÙNG FEAM</p>
         <h2 class="auth-title">Tạo tài khoản</h2>
-        <div class="auth-tabs">
-          <button class="tab" id="tab-login-from-register" @click="goToLogin">Đăng nhập</button>
-          <button class="tab active" id="tab-register">Đăng ký</button>
+        <div class="auth-tabs" :class="{ 'is-sliding-left': isSlidingToLogin }">
+          <span class="tab-slider"></span>
+          <button class="tab" :class="{ active: isSlidingToLogin }" id="tab-login-from-register" @click="goToLogin">Đăng nhập</button>
+          <button class="tab" :class="{ active: !isSlidingToLogin }" id="tab-register">Đăng ký</button>
         </div>
 
-        <form @submit.prevent="handleRegister" novalidate class="auth-form">
+        <form @submit.prevent="handleRegister" novalidate class="auth-form" :class="{ 'is-morphing': isSlidingToLogin }">
 
           <div class="field-group">
             <label class="field-label">Họ và tên</label>
@@ -462,5 +470,91 @@ function goToLogin() {
 .btn-primary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* [RESPONSIVE] Hoạt ảnh trượt thanh chọn tab & morph form mượt khi chuyển sang Đăng nhập */
+.auth-tabs {
+  position: relative;
+}
+
+.tab-slider {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transform: translateX(100%);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.auth-tabs.is-sliding-left .tab-slider {
+  transform: translateX(0);
+}
+
+.auth-tabs .tab {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.auth-form {
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-form.is-morphing {
+  opacity: 0.35;
+  transform: scale(0.985);
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): ẩn tiêu đề thừa & gom gọn padding dọc để vừa khít 1 màn hình điện thoại */
+@media (max-width: 767px) {
+  .auth-main {
+    padding: 16px 20px !important;
+    min-height: 100dvh;
+    align-items: center;
+  }
+
+  .auth-label,
+  .auth-title {
+    display: none;
+  }
+
+  .auth-tabs {
+    margin-bottom: 12px !important;
+  }
+
+  .auth-form {
+    gap: 9px !important;
+  }
+
+  .field-group {
+    gap: 4px !important;
+  }
+
+  .field-label {
+    font-size: 12.5px !important;
+  }
+
+  .auth-input {
+    padding-top: 9px !important;
+    padding-bottom: 9px !important;
+    font-size: 13.5px !important;
+  }
+
+  .gender-btn {
+    padding: 8px 12px !important;
+    font-size: 13.5px !important;
+  }
+
+  .btn-primary {
+    padding: 11px !important;
+    margin-top: 4px;
+    font-size: 14.5px !important;
+  }
 }
 </style>

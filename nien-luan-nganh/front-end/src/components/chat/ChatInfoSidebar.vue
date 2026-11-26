@@ -407,7 +407,7 @@
         <div v-if="isGroupRoom" class="accordion-section">
           <div class="accordion-header" @click="isPollsExpanded = !isPollsExpanded">
             <div class="header-left">
-              <font-awesome-icon icon="chart-simple" class="section-icon poll-header-icon" />
+              <font-awesome-icon icon="chart-simple" class="section-icon" />
               <span class="section-title">
                 Bình chọn nhóm
               </span>
@@ -1282,6 +1282,7 @@
           </div>
 
           <ContactProfileCard
+            :show-banner-menu="false"
             :contact="selectedMemberProfile"
             @message="handleDirectMessageWithMember"
             @add-friend="handleAddFriendFromProfile"
@@ -1482,8 +1483,10 @@ const currentMediaTab = ref('IMAGE'); // 'IMAGE' | 'VIDEO' | 'FILE'
 // State quản lý Accordion đóng/mở các mục trên Sidebar
 const isMembersExpanded = ref(true);
 const isGroupOptionsExpanded = ref(false);
-const isRemindersExpanded = ref(true);
-const isPollsExpanded = ref(true);
+// [RESPONSIVE] Mặc định đóng Bình chọn và Lịch hẹn trên điện thoại (<= 767px) cho gọn
+const isDesktopInit = typeof window === 'undefined' || window.innerWidth > 767;
+const isRemindersExpanded = ref(isDesktopInit);
+const isPollsExpanded = ref(isDesktopInit);
 const isMediaExpanded = ref(true);
 
 // State tìm kiếm thành viên trong Sub-view
@@ -2269,6 +2272,12 @@ const handleUnfriendFromProfile = async (contact) => {
 const handleToggleBlockFromProfile = async (contact) => {
   if (!contact?.id) return;
   isProfileMenuOpen.value = false;
+  // Tìm phòng chat 1-1 (DIRECT) tương ứng với người dùng này
+  const directRoom = chatStore.rooms.find(
+    (r) => r.roomType === 'DIRECT' && String(r.peerId) === String(contact.id)
+  );
+  const targetRoomId = directRoom?.roomId || chatStore.activeRoomId;
+
   try {
     if (contact.isBlocked) {
       // Đang chặn -> Bỏ chặn
@@ -2280,6 +2289,10 @@ const handleToggleBlockFromProfile = async (contact) => {
         selectedMemberProfile.value.isPending = false;
         selectedMemberProfile.value.friendshipId = null;
       }
+      chatStore.updateRoomBlockStatus(targetRoomId, {
+        isBlockedByMe: false,
+        isBlockedByOther: false,
+      });
     } else {
       // Chưa chặn -> Chặn người dùng
       await blockUser(contact.id);
@@ -2293,6 +2306,10 @@ const handleToggleBlockFromProfile = async (contact) => {
         selectedMemberProfile.value.isFriend = false;
         selectedMemberProfile.value.isPending = false;
       }
+      chatStore.updateRoomBlockStatus(targetRoomId, {
+        isBlockedByMe: true,
+        isBlockedByOther: false,
+      });
     }
     await chatStore.fetchRooms();
   } catch (err) {

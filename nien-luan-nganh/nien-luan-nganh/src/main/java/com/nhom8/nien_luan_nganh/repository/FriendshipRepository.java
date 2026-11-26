@@ -43,11 +43,22 @@ public interface FriendshipRepository extends JpaRepository<Friendship, UUID> {
                         @Param("userId2") UUID userId2);
 
         // 4. Lấy danh sách ID của những người có quan hệ chặn 2 chiều với user (mình
+        //
         // chặn hoặc bị chặn)
         @Query("SELECT CASE WHEN f.user.userId = :userId THEN f.friend.userId ELSE f.user.userId END " +
                         "FROM Friendship f " +
                         "WHERE (f.user.userId = :userId OR f.friend.userId = :userId) " +
-                        "AND f.friendshipStatus = FriendshipStatus.BLOCKED")
+                        "AND f.friendshipStatus = com.nhom8.nien_luan_nganh.enums.FriendshipStatus.BLOCKED")
         List<UUID> findBlockedUserIdsBothWays(@Param("userId") UUID userId);
+
+        //
+        // 5. Lấy toàn bộ các mối quan hệ BLOCKED 2 chiều liên quan đến user (fetch user
+        // và friend)
+        @Query("SELECT f FROM Friendship f " +
+                        "JOIN FETCH f.user " +
+                        "JOIN FETCH f.friend " +
+                        "WHERE (f.user.userId = :userId OR f.friend.userId = :userId) " +
+                        "AND f.friendshipStatus = com.nhom8.nien_luan_nganh.enums.FriendshipStatus.BLOCKED")
+        List<Friendship> findBlockedFriendshipsBothWays(@Param("userId") UUID userId);
 
 }

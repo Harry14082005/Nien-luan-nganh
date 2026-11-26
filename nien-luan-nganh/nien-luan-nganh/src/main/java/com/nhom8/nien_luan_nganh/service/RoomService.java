@@ -16,7 +16,9 @@ import com.nhom8.nien_luan_nganh.enums.RoomRole;
 import com.nhom8.nien_luan_nganh.enums.RoomType;
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
+import com.nhom8.nien_luan_nganh.entity.Friendship;
 import com.nhom8.nien_luan_nganh.entity.Message;
+import com.nhom8.nien_luan_nganh.enums.FriendshipStatus;
 import com.nhom8.nien_luan_nganh.enums.MessageType;
 import com.nhom8.nien_luan_nganh.enums.NotificationType;
 import com.nhom8.nien_luan_nganh.mapper.MessageMapper;
@@ -95,27 +97,35 @@ public class RoomService {
         userRepository.findById(request.getUserId()).orElseThrow(
                 () -> new AppException(ErrorCode.USER_NOT_EXISTED));
 
-        // Kiểm tra quan hệ bị chặn (nếu đã bị chặn thì không cho tạo/mở phòng direct)
+        // Đã có phòng direct giữa 2 người thì trả về phòng cũ
+        Room room = roomRepository.findDirectRoom(currentUserId, request.getUserId(), RoomType.DIRECT)
+                .orElseGet(() -> {
+                    Room newRoom = roomMapper.toRoom(request);
+                    newRoom.setRoomType(RoomType.DIRECT);
+                    roomRepository.save(newRoom);
+
+                    // xử lý thêm 2 người vào phòng
+                    roomMemberService.addMember(newRoom, currentUserId, RoomRole.MEMBER);
+                    roomMemberService.addMember(newRoom, request.getUserId(), RoomRole.MEMBER);
+
+                    return newRoom;
+                });
+
+        RoomDetailResponse response = roomMapper.toRoomDetailResponse(room);
+        response.setPeerId(request.getUserId());
+
+        // Kiểm tra quan hệ bị chặn 2 chiều để gán cờ block
         friendshipRepository.findBetweenUsers(currentUserId, request.getUserId()).ifPresent(f -> {
             if (f.getFriendshipStatus() == com.nhom8.nien_luan_nganh.enums.FriendshipStatus.BLOCKED) {
-                throw new AppException(ErrorCode.USER_BLOCKED);
+                if (f.getUser().getUserId().equals(currentUserId)) {
+                    response.setBlockedByMe(true);
+                } else {
+                    response.setBlockedByOther(true);
+                }
             }
         });
 
-        // Đã có phòng direct giữa 2 người thì trả về phòng cũ
-        return roomRepository.findDirectRoom(currentUserId, request.getUserId(), RoomType.DIRECT)
-                .map(roomMapper::toRoomDetailResponse)
-                .orElseGet(() -> {
-                    Room room = roomMapper.toRoom(request);
-                    room.setRoomType(RoomType.DIRECT);
-                    roomRepository.save(room);
-
-                    // xử lý thêm 2 người vào phòng
-                    roomMemberService.addMember(room, currentUserId, RoomRole.MEMBER);
-                    roomMemberService.addMember(room, request.getUserId(), RoomRole.MEMBER);
-
-                    return roomMapper.toRoomDetailResponse(room);
-                });
+        return response;
     }
 
     // lấy danh sách phòng chat
@@ -130,26 +140,16 @@ public class RoomService {
         // động mới nổi lên đầu)
         Pageable pageable = PageRequest.of(pageNo, pageSize, Sort.Direction.DESC, "updatedAt");
 
-        // 3. Lấy danh sách ID người bị chặn 2 chiều (nếu có) để lọc ngay từ database
-        List<UUID> blockedUserIds = friendshipRepository.findBlockedUserIdsBothWays(currentUserId);
-
+        // Không loại trừ phòng bị block nữa để phòng vẫn hiển thị bình thường trong
+        //
+        // danh sách
         Page<Room> rooms;
-        if (blockedUserIds != null && !blockedUserIds.isEmpty()) {
-            if (type == null) {
-                rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndStatusExcludingBlocked(
-                        currentUserId, RoomMemberStatus.ACTIVE, blockedUserIds, pageable);
-            } else {
-                rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndRoomTypeAndStatusExcludingBlocked(
-                        currentUserId, type, RoomMemberStatus.ACTIVE, blockedUserIds, pageable);
-            }
+        if (type == null) {
+            rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndStatus(
+                    currentUserId, RoomMemberStatus.ACTIVE, pageable);
         } else {
-            if (type == null) {
-                rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndStatus(
-                        currentUserId, RoomMemberStatus.ACTIVE, pageable);
-            } else {
-                rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndRoomTypeAndStatus(
-                        currentUserId, type, RoomMemberStatus.ACTIVE, pageable);
-            }
+            rooms = roomRepository.findDistinctByRoomMembers_User_UserIdAndRoomTypeAndStatus(
+                    currentUserId, type, RoomMemberStatus.ACTIVE, pageable);
         }
 
         if (rooms.isEmpty()) {
@@ -192,6 +192,18 @@ public class RoomService {
         accumulateUnreadCounts(unreadCountByRoomId,
                 reminderRepository.countUnreadRemindersByRoomIds(roomIds, currentUserId));
 
+        // 4.4. Lấy danh sách quan hệ bị chặn 2 chiều để đánh dấu cờ block lên
+        // RoomListResponse
+        List<com.nhom8.nien_luan_nganh.entity.Friendship> blockedFriendships = friendshipRepository
+                .findBlockedFriendshipsBothWays(currentUserId);
+        Map<UUID, com.nhom8.nien_luan_nganh.entity.Friendship> blockedByPeerIdMap = new HashMap<>();
+        for (com.nhom8.nien_luan_nganh.entity.Friendship f : blockedFriendships) {
+            UUID otherId = f.getUser().getUserId().equals(currentUserId)
+                    ? f.getFriend().getUserId()
+                    : f.getUser().getUserId();
+            blockedByPeerIdMap.put(otherId, f);
+        }
+
         // 5. Chuyển sang DTO và làm giàu dữ liệu hiển thị bên ngoài (Sidebar)
         // lastMessageId/Content/SenderName/At được mapper copy trực tiếp từ Room
         Page<RoomListResponse> responses = rooms.map(room -> {
@@ -214,6 +226,16 @@ public class RoomService {
                     }
                     if (item.getRoomAvatarURL() == null || item.getRoomAvatarURL().isBlank()) {
                         item.setRoomAvatarURL(peer.getAvatarUrl());
+                    }
+
+                    // Kiểm tra trạng thái block
+                    Friendship blockedRel = blockedByPeerIdMap.get(peer.getUserId());
+                    if (blockedRel != null) {
+                        if (blockedRel.getUser().getUserId().equals(currentUserId)) {
+                            item.setBlockedByMe(true);
+                        } else {
+                            item.setBlockedByOther(true);
+                        }
                     }
                 }
             }
@@ -335,12 +357,24 @@ public class RoomService {
             List<RoomMember> others = roomMemberRepository.findOtherMembersInRooms(List.of(roomId), currentUserId);
             if (!others.isEmpty() && others.get(0).getUser() != null) {
                 User peer = others.get(0).getUser();
+                response.setPeerId(peer.getUserId());
                 if (response.getRoomName() == null || response.getRoomName().isBlank()) {
                     response.setRoomName(peer.getUsername());
                 }
                 if (response.getRoomAvatarURL() == null || response.getRoomAvatarURL().isBlank()) {
                     response.setRoomAvatarURL(peer.getAvatarUrl());
                 }
+
+                // Kiểm tra quan hệ bị chặn 2 chiều để gán cờ block
+                friendshipRepository.findBetweenUsers(currentUserId, peer.getUserId()).ifPresent(f -> {
+                    if (f.getFriendshipStatus() == FriendshipStatus.BLOCKED) {
+                        if (f.getUser().getUserId().equals(currentUserId)) {
+                            response.setBlockedByMe(true);
+                        } else {
+                            response.setBlockedByOther(true);
+                        }
+                    }
+                });
             }
         }
         return response;

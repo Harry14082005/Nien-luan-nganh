@@ -14,10 +14,25 @@ import { getAllMyPolls } from '@/api/poll.api'
 import { useNotificationStore } from '@/stores/notification'
 import NotificationPopover from '@/components/common/NotificationPopover.vue'
 import { resolveFileUrl } from '@/api/storage.api'
+// [RESPONSIVE] Theo dõi breakpoint & vuốt xếp tầng quay lại trên Mobile
+import { useResponsive, useMobileSwipeBack } from '@/composables/useResponsive'
 
 const chatStore = useChatStore()
 const notificationStore = useNotificationStore()
 const unreadNotifCount = computed(() => notificationStore.unreadCount)
+
+const { isMobile } = useResponsive()
+const isMobileDetailOpen = ref(false)
+const homeSwipe = useMobileSwipeBack(isMobile, isMobileDetailOpen, () => {
+  isMobileDetailOpen.value = false
+})
+
+const selectSubTab = (tab) => {
+  activeSubTab.value = tab
+  if (isMobile.value) {
+    isMobileDetailOpen.value = true
+  }
+}
 
 const toggleNotifications = () => {
   notificationStore.togglePanel()
@@ -213,7 +228,7 @@ onMounted(async () => {
 </script>
 
 <template>
-  <div class="app-container">
+  <div class="app-container" :class="{ 'mobile-detail-open': isMobile && isMobileDetailOpen }">
     <!-- Cột 1: Navigation Sidebar chính -->
     <NavigationSidebar current-page="home" />
 
@@ -221,20 +236,43 @@ onMounted(async () => {
     <div class="private-space-sidebar">
       <!-- App Header -->
       <section class="nameApp">
-        <div class="logo-title">bluespace.</div>
+        <div class="logo-title">feam.</div>
       </section>
 
       <!-- Section Title -->
       <div class="sidebar-header">
         <div class="title-row">
           <h1 class="page-title">Trang chủ</h1>
-          <div class="home-icon-box" title="Trang chủ">
+          <!-- [RESPONSIVE] Trên Mobile, ưu tiên hiển thị nút chuông thông báo ở đầu trang -->
+          <button
+            v-if="isMobile"
+            class="icon-btn notif-icon-btn"
+            title="Thông báo"
+            :class="{ active: notificationStore.isPanelOpen }"
+            @click="toggleNotifications"
+          >
+            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9" />
+              <path d="M13.73 21a2 2 0 0 1-3.46 0" />
+            </svg>
+            <span v-if="unreadNotifCount > 0" class="topbar-notif-badge">
+              {{ unreadNotifCount > 99 ? '99+' : unreadNotifCount }}
+            </span>
+          </button>
+          <div v-else class="home-icon-box" title="Trang chủ">
             <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <path d="M3 9l9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z" />
               <polyline points="9 22 9 12 15 12 15 22" />
             </svg>
           </div>
         </div>
+      </div>
+
+      <!-- [RESPONSIVE] Hero banner thu gọn bề dọc trên Mobile để nhường chỗ cho 3 mục Khám phá -->
+      <div v-if="isMobile" class="mobile-hero-banner">
+        <span class="mobile-hero-tag">KHÔNG GIAN CỦA TÔI</span>
+        <h2 class="mobile-hero-title">Chào mừng trở lại, {{ authStore.user?.username || 'bạn' }}!</h2>
+        <p class="mobile-hero-desc">Theo dõi tin nhắn, lịch hẹn và bình chọn của bạn.</p>
       </div>
 
       <!-- Category Label -->
@@ -250,8 +288,8 @@ onMounted(async () => {
           :class="{ active: activeSubTab === 'overview' }"
           role="button"
           tabindex="0"
-          @click="activeSubTab = 'overview'"
-          @keydown.enter="activeSubTab = 'overview'"
+          @click="selectSubTab('overview')"
+          @keydown.enter="selectSubTab('overview')"
         >
           <div class="item-left">
             <svg class="item-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -270,8 +308,8 @@ onMounted(async () => {
           :class="{ active: activeSubTab === 'calendar' }"
           role="button"
           tabindex="0"
-          @click="activeSubTab = 'calendar'"
-          @keydown.enter="activeSubTab = 'calendar'"
+          @click="selectSubTab('calendar')"
+          @keydown.enter="selectSubTab('calendar')"
         >
           <div class="item-left">
             <svg class="item-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -293,8 +331,8 @@ onMounted(async () => {
           :class="{ active: activeSubTab === 'polls' }"
           role="button"
           tabindex="0"
-          @click="activeSubTab = 'polls'"
-          @keydown.enter="activeSubTab = 'polls'"
+          @click="selectSubTab('polls')"
+          @keydown.enter="selectSubTab('polls')"
         >
           <div class="item-left">
             <svg class="item-icon" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -318,17 +356,28 @@ onMounted(async () => {
     </div>
 
     <!-- Cột 3: Nội dung chính -->
-    <div class="private-space-main">
+    <div
+      class="private-space-main"
+      :class="{ 'is-swiping': homeSwipe.isSwiping.value }"
+      :style="homeSwipe.detailStyle()"
+      @touchstart.passive="homeSwipe.onTouchStart"
+      @touchmove.passive="homeSwipe.onTouchMove"
+      @touchend="homeSwipe.onTouchEnd"
+    >
       <!-- Topbar -->
       <div class="topbar">
-        <div class="topbar-actions">
-          <button class="icon-btn" title="Tìm kiếm">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </button>
+        <!-- [RESPONSIVE] Nút quay lại danh sách Khám phá trên Mobile -->
+        <button
+          v-if="isMobile"
+          type="button"
+          class="mobile-back-btn"
+          @click="isMobileDetailOpen = false"
+        >
+          <font-awesome-icon icon="chevron-left" />
+          <span>Trang chủ</span>
+        </button>
 
+        <div class="topbar-actions">
           <button
             class="icon-btn notif-icon-btn"
             title="Thông báo"
@@ -343,8 +392,6 @@ onMounted(async () => {
               {{ unreadNotifCount > 99 ? '99+' : unreadNotifCount }}
             </span>
           </button>
-
-          <div class="user-badge" title="Tài khoản">{{ myInitials }}</div>
         </div>
       </div>
 
@@ -1008,5 +1055,160 @@ onMounted(async () => {
 
 .link-btn:hover {
   color: #1d4ed8;
+}
+
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ sidebar bên trái */
+@media (max-width: 1024px) {
+  .app-container {
+    grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): Master-Detail (Khám phá + Hero banner thu gọn -> Chi tiết) */
+.mobile-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background-color: #f1f5f9;
+  color: #1e293b;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.mobile-hero-banner {
+  margin: 0 16px 14px;
+  padding: 14px 16px;
+  border-radius: 16px;
+  background: linear-gradient(135deg, #2563eb 0%, #3b82f6 65%, #60a5fa 100%);
+  color: #ffffff;
+  box-shadow: 0 6px 18px rgba(37, 99, 235, 0.2);
+}
+
+.mobile-hero-tag {
+  display: inline-block;
+  font-size: 10px;
+  font-weight: 700;
+  letter-spacing: 0.6px;
+  background: rgba(255, 255, 255, 0.18);
+  padding: 3px 8px;
+  border-radius: 999px;
+  margin-bottom: 6px;
+}
+
+.mobile-hero-title {
+  margin: 0 0 4px;
+  font-size: 16px;
+  font-weight: 700;
+  line-height: 1.3;
+}
+
+.mobile-hero-desc {
+  margin: 0;
+  font-size: 12.5px;
+  opacity: 0.9;
+  line-height: 1.4;
+}
+
+@media (max-width: 767px) {
+  .app-container {
+    position: relative;
+    display: grid;
+    grid-template-columns: 1fr;
+    height: 100dvh;
+    overflow: hidden;
+    padding-bottom: var(--nav-height-mobile, 58px);
+  }
+
+  .private-space-sidebar {
+    position: absolute;
+    inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    z-index: 1;
+    width: 100%;
+    overflow-y: auto;
+    border-right: none;
+  }
+
+  .private-space-main {
+    position: absolute;
+    inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    z-index: 5;
+    display: flex;
+    width: 100%;
+    border-left: none;
+    transform: translateX(100%);
+    pointer-events: none;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+    transition: transform 0.26s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  .app-container.mobile-detail-open .private-space-main {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .private-space-main.is-swiping {
+    transition: none;
+  }
+
+  .topbar {
+    justify-content: space-between;
+    padding: 0 14px;
+    height: 56px;
+  }
+
+  .main-body-scroll {
+    padding: 12px;
+  }
+
+  /* [RESPONSIVE] Tối ưu Tab Tổng quan trên Mobile (<= 767px) */
+  .content-wrapper {
+    gap: 16px;
+  }
+
+  .hero-banner {
+    padding: 18px 16px;
+    border-radius: 16px;
+    flex-direction: column;
+    align-items: flex-start;
+    gap: 12px;
+  }
+
+  .hero-visual-side {
+    display: none;
+  }
+
+  .hero-title {
+    font-size: 20px;
+    line-height: 1.3;
+  }
+
+  .hero-subtitle {
+    font-size: 13px;
+  }
+
+  .stat-cards-grid {
+    grid-template-columns: 1fr;
+    gap: 12px;
+  }
+
+  .overview-content-grid {
+    grid-template-columns: 1fr;
+    gap: 16px;
+  }
+
+  .section-title-row {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .section-title {
+    font-size: 18px;
+  }
 }
 </style>

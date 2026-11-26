@@ -14,6 +14,14 @@ import { resolveFileUrl } from '@/api/storage.api'
 const chatStore = useChatStore()
 const authStore = useAuthStore()
 
+// [RESPONSIVE] Emit sự kiện khi người dùng chọn phòng (kể cả chọn lại phòng đang active)
+const emit = defineEmits(['room-selected'])
+
+function handleSelectRoom(roomId) {
+  chatStore.selectRoom(roomId)
+  emit('room-selected', roomId)
+}
+
 const showNewChatModal = ref(false) // Trạng thái hiển thị popup tạo chat mới
 let syncTimer = null // Timer chạy ngầm đồng bộ phòng định kỳ mỗi 4 giây
 
@@ -168,7 +176,7 @@ function getLastMessageText(room) {
 <template>
   <div class="ChatListSidebar">
     <section class="nameApp">
-      <div class="logo-title">bluespace.</div>
+      <div class="logo-title">feam.</div>
     </section>
     <section class="namePage">
       <section class="left-namePage">
@@ -215,7 +223,7 @@ function getLastMessageText(room) {
         :has-mention="Boolean(c.hasMention && (c.hasUnread || (c.unreadCount && c.unreadCount > 0)))"
         :online="c.roomType === 'DIRECT' ? !!c.isOnline : false"
         :active="c.roomId === chatStore.activeRoomId"
-        @select="chatStore.selectRoom(c.roomId)"
+        @select="handleSelectRoom(c.roomId)"
       />
     </div>
     <NewChatModal v-if="showNewChatModal" @close="showNewChatModal = false" />

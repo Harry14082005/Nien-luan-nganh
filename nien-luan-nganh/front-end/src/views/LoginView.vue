@@ -54,8 +54,13 @@ async function handleLogin() {
   }
 }
 
+const isSlidingToRegister = ref(false)
 function goToRegister() {
-  router.push('/register')
+  if (isSlidingToRegister.value) return
+  isSlidingToRegister.value = true
+  setTimeout(() => {
+    router.push('/register')
+  }, 180)
 }
 </script>
 
@@ -65,14 +70,17 @@ function goToRegister() {
 
     <main class="auth-main">
       <div class="auth-card">
+        <!-- [RESPONSIVE] Logo thương hiệu canh thẳng hàng trong auth-card trên Tablet & Mobile -->
+        <div class="auth-mobile-brand">feam.</div>
         <p class="auth-label">CHÀO MỪNG TRỞ LẠI</p>
         <h2 class="auth-title">Đăng nhập</h2>
-        <div class="auth-tabs">
-          <button class="tab active" id="tab-login">Đăng nhập</button>
-          <button class="tab" id="tab-register-from-login" @click="goToRegister">Đăng ký</button>
+        <div class="auth-tabs" :class="{ 'is-sliding-right': isSlidingToRegister }">
+          <span class="tab-slider"></span>
+          <button class="tab" :class="{ active: !isSlidingToRegister }" id="tab-login">Đăng nhập</button>
+          <button class="tab" :class="{ active: isSlidingToRegister }" id="tab-register-from-login" @click="goToRegister">Đăng ký</button>
         </div>
 
-        <form @submit.prevent="handleLogin" class="auth-form">
+        <form @submit.prevent="handleLogin" class="auth-form" :class="{ 'is-morphing': isSlidingToRegister }">
           <div class="field-group">
             <label class="field-label">Email hoặc số điện thoại</label>
             <div class="input-wrapper">
@@ -374,5 +382,43 @@ function goToRegister() {
 .btn-primary:disabled {
   opacity: 0.6;
   cursor: not-allowed;
+}
+
+/* [RESPONSIVE] Hoạt ảnh trượt thanh chọn tab & morph form mượt khi chuyển sang Đăng ký */
+.auth-tabs {
+  position: relative;
+}
+
+.tab-slider {
+  position: absolute;
+  top: 4px;
+  left: 4px;
+  width: calc(50% - 4px);
+  height: calc(100% - 8px);
+  background: #ffffff;
+  border-radius: 8px;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08);
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+  z-index: 0;
+}
+
+.auth-tabs.is-sliding-right .tab-slider {
+  transform: translateX(100%);
+}
+
+.auth-tabs .tab {
+  position: relative;
+  z-index: 1;
+  background: transparent !important;
+  box-shadow: none !important;
+}
+
+.auth-form {
+  transition: opacity 0.18s ease, transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.auth-form.is-morphing {
+  opacity: 0.35;
+  transform: scale(0.985);
 }
 </style>

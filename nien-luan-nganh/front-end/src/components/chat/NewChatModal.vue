@@ -8,6 +8,7 @@ import { getFriends } from '@/api/contacts.api'
 import { getRoomInviteInfo } from '@/api/room.api'
 import { useChatStore } from '@/stores/chat'
 import UserAvatar from '@/components/common/UserAvatar.vue'
+import { resolveFileUrl } from '@/api/storage.api'
 
 const emit = defineEmits(['close'])
 const router = useRouter()
@@ -196,6 +197,35 @@ const handleCreateGroup = async () => {
         <button class="close-btn" @click="emit('close')">✕</button>
       </div>
 
+      <!-- [RESPONSIVE] Ô dán link mời tham gia nhóm đặt trên cùng, nút tham gia dạng icon ở bên phải -->
+      <div class="join-link-section">
+        <div class="join-link-row">
+          <div class="join-link-box">
+            <font-awesome-icon icon="link" class="join-link-icon" />
+            <input
+              v-model="inviteLinkInput"
+              type="text"
+              class="join-link-input"
+              placeholder="Dán link hoặc mã mời nhóm..."
+              @keydown.enter.prevent="handleJoinByLink"
+            />
+          </div>
+          <button
+            type="button"
+            class="join-link-icon-btn"
+            :disabled="!inviteLinkInput.trim() || joiningByLink"
+            title="Tham gia nhóm bằng liên kết"
+            @click="handleJoinByLink"
+          >
+            <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4" />
+              <polyline points="10 17 15 12 10 7" />
+              <line x1="15" y1="12" x2="3" y2="12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
       <!-- Tabs -->
       <div class="modal-tabs">
         <button
@@ -236,28 +266,6 @@ const handleCreateGroup = async () => {
         </div>
       </div>
 
-      <!-- Ô dán link mời tham gia nhóm (ở trên tìm kiếm) -->
-      <div class="join-link-section">
-        <div class="join-link-box">
-          <font-awesome-icon icon="link" class="join-link-icon" />
-          <input
-            v-model="inviteLinkInput"
-            type="text"
-            class="join-link-input"
-            placeholder="Dán link hoặc mã mời tham gia nhóm..."
-            @keydown.enter.prevent="handleJoinByLink"
-          />
-          <button
-            type="button"
-            class="join-link-btn"
-            :disabled="!inviteLinkInput.trim() || joiningByLink"
-            @click="handleJoinByLink"
-          >
-            {{ joiningByLink ? 'Đang kiểm tra...' : 'Tham gia' }}
-          </button>
-        </div>
-      </div>
-
       <!-- Ô tìm kiếm người dùng -->
       <div class="search-section">
         <input
@@ -290,7 +298,7 @@ const handleCreateGroup = async () => {
             <div class="user-avatar-wrap">
               <UserAvatar
                 :name="user.username || user.email"
-                :src="user.avatarUrl"
+                :src="resolveFileUrl(user.avatarUrl)"
                 :size="42"
                 shape="squircle"
                 radius="12px"
@@ -353,13 +361,64 @@ const handleCreateGroup = async () => {
 .modal-card {
   width: 440px;
   max-width: 92vw;
-  max-height: 82vh;
+  height: min(540px, 82dvh);
+  max-height: 82dvh;
   background: #ffffff;
   border-radius: 16px;
   box-shadow: 0 20px 45px rgba(15, 23, 42, 0.18);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* [RESPONSIVE] Nút tham gia bằng link nằm bên ngoài bên phải & cố định chiều cao 2 tab */
+.join-link-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.join-link-row .join-link-box {
+  flex: 1;
+  min-width: 0;
+  height: 40px !important;
+  box-sizing: border-box;
+}
+
+.join-link-icon-btn {
+  width: 40px;
+  height: 40px;
+  flex-shrink: 0;
+  border: none;
+  border-radius: 10px;
+  background-color: #2563eb;
+  color: #ffffff;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, opacity 0.15s ease;
+}
+
+.join-link-icon-btn:hover:not(:disabled) {
+  background-color: #1d4ed8;
+}
+
+.join-link-icon-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+.user-list {
+  flex: 1 1 0 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+}
+
+.modal-footer {
+  flex-shrink: 0 !important;
+  margin-top: auto;
 }
 
 .modal-header {

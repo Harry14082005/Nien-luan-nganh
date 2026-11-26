@@ -3,8 +3,7 @@ import ChatView from '@/views/ChatView.vue'
 import ContactsView from '@/views/ContactsView.vue'
 import PrivateSpaceView from '@/views/PrivateSpaceView.vue'
 import SettingsView from '@/views/SettingsView.vue'
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
+import AuthView from '@/views/AuthView.vue'
 import JoinGroupView from '@/views/JoinGroupView.vue'
 import AdminView from '@/views/AdminView.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -18,7 +17,7 @@ const router = createRouter({
       redirect: '/login',
     },
     {
-      path: '/chat',
+      path: '/chat/:roomId?',
       name: 'chat',
       component: ChatView,
     },
@@ -46,13 +45,13 @@ const router = createRouter({
     {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: AuthView,
       meta: { guestOnly: true },
     },
     {
       path: '/register',
       name: 'register',
-      component: RegisterView,
+      component: AuthView,
       meta: { guestOnly: true },
     },
     {

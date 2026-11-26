@@ -24,9 +24,12 @@ import java.util.UUID;
  * - Gửi lời mời kết bạn (POST /friendships/request).
  * - Chấp nhận lời mời kết bạn (PUT /friendships/{friendshipId}/accept).
  * - Từ chối lời mời kết bạn (PUT /friendships/{friendshipId}/decline).
- * - Hủy kết bạn hoặc thu hồi lời mời kết bạn (DELETE /friendships/{friendshipId}).
- * - Chặn người dùng (POST /friendships/block) và Bỏ chặn (DELETE /friendships/block/{userId}).
- * - Lấy danh sách quan hệ theo trạng thái: Bạn bè (ACCEPTED), Lời mời (PENDING), Đã chặn (BLOCKED).
+ * - Hủy kết bạn hoặc thu hồi lời mời kết bạn (DELETE
+ * /friendships/{friendshipId}).
+ * - Chặn người dùng (POST /friendships/block) và Bỏ chặn (DELETE
+ * /friendships/block/{userId}).
+ * - Lấy danh sách quan hệ theo trạng thái: Bạn bè (ACCEPTED), Lời mời
+ * (PENDING), Đã chặn (BLOCKED).
  */
 @Service
 public class FriendshipService {
@@ -43,8 +46,15 @@ public class FriendshipService {
     @Autowired
     private NotificationService notificationService;
 
+    @Autowired
+    private com.nhom8.nien_luan_nganh.repository.RoomRepository roomRepository;
+
+    @Autowired
+    private org.springframework.context.ApplicationEventPublisher eventPublisher;
+
     /**
      * Nghiệp vụ 1: Gửi lời mời kết bạn
+     * 
      * @param currentUserId Khóa chính UUID của người gửi lời mời
      * @param request       Chứa friendId (người nhận lời mời)
      * @return FriendshipResponse Thông tin lời mời kết bạn vừa tạo
@@ -93,7 +103,7 @@ public class FriendshipService {
                 friendship.setFriendshipStatus(FriendshipStatus.PENDING);
                 Friendship saved = friendshipRepository.save(friendship);
 
-                //Thong bao gui loi moi ket ban - sau khi bi tu choi
+                // Thong bao gui loi moi ket ban - sau khi bi tu choi
                 notificationService.createAndSendNotification(
                         targetUser,
                         currentUser,
@@ -101,8 +111,7 @@ public class FriendshipService {
                         "Lời mời kết bạn",
                         currentUser.getUsername() + " đã gửi cho bạn lời mời kết bạn.",
                         null,
-                        saved.getFriendshipId()
-                );
+                        saved.getFriendshipId());
 
                 return friendshipMapper.toFriendshipResponse(saved, currentUserId);
             }
@@ -124,20 +133,20 @@ public class FriendshipService {
                 "Lời mời kết bạn",
                 currentUser.getUsername() + " đã gửi cho bạn lời mời kết bạn.",
                 null,
-                saved.getFriendshipId()
-        );
+                saved.getFriendshipId());
 
         return friendshipMapper.toFriendshipResponse(saved, currentUserId);
     }
-        
 
     /**
      * Nghiệp vụ 2: Chấp nhận lời mời kết bạn.
      * Chỉ người nhận lời mời (friend) mới có quyền bấm chấp nhận.
      *
-     * @param currentUserId Khóa chính UUID của người đang đăng nhập (phải là người nhận)
+     * @param currentUserId Khóa chính UUID của người đang đăng nhập (phải là người
+     *                      nhận)
      * @param friendshipId  Khóa chính UUID của mối quan hệ
-     * @return FriendshipResponse Thông tin mối quan hệ sau khi đã chuyển sang ACCEPTED
+     * @return FriendshipResponse Thông tin mối quan hệ sau khi đã chuyển sang
+     *         ACCEPTED
      */
     @Transactional
     public FriendshipResponse acceptFriendRequest(UUID currentUserId, UUID friendshipId) {
@@ -170,8 +179,7 @@ public class FriendshipService {
                 "Chấp nhận kết bạn",
                 friendship.getFriend().getUsername() + " đã chấp nhận lời mời kết bạn của bạn.",
                 null,
-                updated.getFriendshipId()
-        );
+                updated.getFriendshipId());
 
         return friendshipMapper.toFriendshipResponse(updated, currentUserId);
     }
@@ -192,8 +200,8 @@ public class FriendshipService {
             throw new AppException(ErrorCode.NOT_FRIEND_REQUEST_RECEIVER);
         }
 
-        //Phai dang trong trang thai cho duyet moi duoc tu choi
-        if(friendship.getFriendshipStatus() != FriendshipStatus.PENDING){
+        // Phai dang trong trang thai cho duyet moi duoc tu choi
+        if (friendship.getFriendshipStatus() != FriendshipStatus.PENDING) {
             throw new AppException(ErrorCode.INVALID_REQUEST_STATUS);
         }
 
@@ -205,7 +213,8 @@ public class FriendshipService {
     /**
      * Nghiệp vụ 4: Hủy kết bạn hoặc Thu hồi lời mời đã gửi.
      * Kiểm tra bảo mật chặt chẽ:
-     * - Không cho phép thao tác nếu quan hệ đang là BLOCKED (chặn người bị block tự giải thoát).
+     * - Không cho phép thao tác nếu quan hệ đang là BLOCKED (chặn người bị block tự
+     * giải thoát).
      * - Trạng thái PENDING: Chỉ người gửi (user) mới có quyền thu hồi lời mời.
      * - Trạng thái ACCEPTED: Cả hai bên đều có quyền hủy kết bạn.
      *
@@ -296,6 +305,20 @@ public class FriendshipService {
         }
 
         Friendship saved = friendshipRepository.save(friendship);
+
+        // Phát sóng sự kiện thay đổi trạng thái block tới phòng DIRECT 1-1 (nếu có)
+        roomRepository.findDirectRoom(currentUserId, targetUserId, com.nhom8.nien_luan_nganh.enums.RoomType.DIRECT)
+                .ifPresent(room -> {
+                    java.util.Map<String, Object> event = new java.util.HashMap<>();
+                    event.put("type", "ROOM_BLOCK_STATUS_CHANGED");
+                    event.put("roomId", room.getRoomId().toString());
+                    event.put("blockerId", currentUserId.toString());
+                    event.put("blockedId", targetUserId.toString());
+                    event.put("isBlocked", true);
+                    eventPublisher.publishEvent(new com.nhom8.nien_luan_nganh.dto.event.BroadcastEvent(
+                            "/topic/room." + room.getRoomId(), event));
+                });
+
         return friendshipMapper.toFriendshipResponse(saved, currentUserId);
     }
 
@@ -329,12 +352,26 @@ public class FriendshipService {
 
         // 4. Xóa bản ghi đưa quan hệ về NONE (người lạ)
         friendshipRepository.delete(friendship);
+
+        // Phát sóng sự kiện gỡ block tới phòng DIRECT 1-1 (nếu có)
+        roomRepository.findDirectRoom(currentUserId, targetUserId, com.nhom8.nien_luan_nganh.enums.RoomType.DIRECT)
+                .ifPresent(room -> {
+                    java.util.Map<String, Object> event = new java.util.HashMap<>();
+                    event.put("type", "ROOM_BLOCK_STATUS_CHANGED");
+                    event.put("roomId", room.getRoomId().toString());
+                    event.put("blockerId", currentUserId.toString());
+                    event.put("blockedId", targetUserId.toString());
+                    event.put("isBlocked", false);
+                    eventPublisher.publishEvent(new com.nhom8.nien_luan_nganh.dto.event.BroadcastEvent(
+                            "/topic/room." + room.getRoomId(), event));
+                });
     }
 
     /**
      * Nghiệp vụ 7: Lấy danh sách mối quan hệ theo trạng thái.
      * - status = ACCEPTED: Danh sách bạn bè hiện tại.
-     * - status = PENDING: Danh sách lời mời (cả gửi đi và nhận về, có trường direction phân biệt).
+     * - status = PENDING: Danh sách lời mời (cả gửi đi và nhận về, có trường
+     * direction phân biệt).
      * - status = BLOCKED: Danh sách người dùng mà tôi đã chặn.
      *
      * @param currentUserId Khóa chính UUID của người đang đăng nhập
@@ -360,21 +397,26 @@ public class FriendshipService {
     }
 
     /**
-     * Nghiệp vụ 8: Kiểm tra trạng thái quan hệ cụ thể giữa người đang đăng nhập và một người khác.
-     * Dùng để Frontend biết chính xác cần hiển thị nút gì trên trang cá nhân của đối phương:
+     * Nghiệp vụ 8: Kiểm tra trạng thái quan hệ cụ thể giữa người đang đăng nhập và
+     * một người khác.
+     * Dùng để Frontend biết chính xác cần hiển thị nút gì trên trang cá nhân của
+     * đối phương:
      * - Chưa có quan hệ: Trả về null -> Frontend hiện nút [Thêm bạn bè].
      * - PENDING + OUTGOING: Frontend hiện nút [Đã gửi lời mời (Bấm để Hủy)].
-     * - PENDING + INCOMING: Frontend chỉ hiện 2 nút [Xác nhận] và [Xóa yêu cầu] (KHÔNG hiện nút Thêm bạn bè).
+     * - PENDING + INCOMING: Frontend chỉ hiện 2 nút [Xác nhận] và [Xóa yêu cầu]
+     * (KHÔNG hiện nút Thêm bạn bè).
      * - ACCEPTED: Frontend hiện nút [Bạn bè / Nhắn tin].
      * - BLOCKED: Frontend hiện nút [Đã chặn].
      *
      * @param currentUserId Khóa chính UUID của người đang đăng nhập
      * @param targetUserId  Khóa chính UUID của người cần kiểm tra
-     * @return FriendshipResponse Thông tin quan hệ hiện tại (hoặc null nếu chưa có quan hệ)
+     * @return FriendshipResponse Thông tin quan hệ hiện tại (hoặc null nếu chưa có
+     *         quan hệ)
      */
     @Transactional(readOnly = true)
     public FriendshipResponse getFriendshipStatusWithUser(UUID currentUserId, UUID targetUserId) {
-        // 1. Nếu tự kiểm tra chính mình -> không có quan hệ bạn bè, return null ngay (tiết kiệm 1 query DB)
+        // 1. Nếu tự kiểm tra chính mình -> không có quan hệ bạn bè, return null ngay
+        // (tiết kiệm 1 query DB)
         if (currentUserId.equals(targetUserId)) {
             return null;
         }

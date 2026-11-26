@@ -21,7 +21,7 @@ public class RoomListResponse {
     // Thông tin đối phương (cho phòng DIRECT) và trạng thái Online
     private UUID peerId; // Friend dang chat trong phong
     private Boolean isOnline;
-    private LocalDateTime lastSeenAt; 
+    private LocalDateTime lastSeenAt;
 
     // Thông tin người tạo nhóm và cấu hình phê duyệt thành viên
     private UUID createdBy;
@@ -44,4 +44,8 @@ public class RoomListResponse {
     // Trạng thái hiển thị tin nhắn chưa đọc
     private boolean hasUnread;
     private long unreadCount;
+
+    // Trạng thái chặn đối với phòng DIRECT (1-1)
+    private boolean isBlockedByMe;
+    private boolean isBlockedByOther;
 }

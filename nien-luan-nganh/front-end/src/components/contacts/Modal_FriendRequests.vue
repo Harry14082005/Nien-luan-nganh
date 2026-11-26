@@ -6,6 +6,7 @@ import {
   declineFriendship,
   removeFriendship,
 } from '@/api/contacts.api'
+import { getImageUrl } from '@/api/user.api'
 
 const emit = defineEmits(['close', 'accepted', 'changed'])
 
@@ -136,7 +137,7 @@ const formatTimeAgo = (iso) => {
             <div class="user-avatar-wrap">
               <img
                 v-if="item.friend?.avatarUrl"
-                :src="item.friend.avatarUrl"
+                :src="getImageUrl(item.friend.avatarUrl)"
                 class="user-avatar-img"
                 alt=""
               />

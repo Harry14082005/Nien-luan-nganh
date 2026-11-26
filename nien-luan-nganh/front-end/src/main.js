@@ -2,6 +2,8 @@ import { createApp } from 'vue'
 import { createPinia } from 'pinia'
 
 import './assets/main.css'
+// [RESPONSIVE] Global responsive rules & breakpoints (REQ-TU-01)
+import './assets/responsive.css'
 
 import App from './App.vue'
 import router from './router'

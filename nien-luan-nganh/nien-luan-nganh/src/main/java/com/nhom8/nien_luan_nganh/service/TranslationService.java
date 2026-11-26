@@ -60,8 +60,8 @@ public class TranslationService {
 
         for (int attempt = 1; attempt <= 2; attempt++) {
             try {
-                // gọi AI để trả về định dạng json
-                String json = aiService.generateJson(prompt);
+                // gọi AI bằng model nhẹ/nhanh chuyên cho dịch thuật (llama-3.1-8b-instant)
+                String json = aiService.generateTranslationJson(prompt);
                 DetectTranslateResult r = objectMapper.readValue(cleanJson(json), DetectTranslateResult.class);
 
                 if (r.translation() == null || r.translation().isBlank()) {

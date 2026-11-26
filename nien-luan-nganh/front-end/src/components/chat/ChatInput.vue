@@ -22,6 +22,7 @@ import { useChatStore, getReplySnippet } from '@/stores/chat';
 import { useAuthStore } from '@/stores/auth';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import { resolveFileUrl } from '@/api/storage.api';
+import { unblockUser } from '@/api/contacts.api';
 
 const chatStore = useChatStore();
 const authStore = useAuthStore();
@@ -32,6 +33,37 @@ const textareaRef = ref(null); // Ref tới ô textarea để tự động focus
 const imageInputRef = ref(null);
 const fileInputRef = ref(null);
 const showEmojiPicker = ref(false); // Trạng thái ẩn/hiện popup Emoji Picker
+const showMoreMenu = ref(false); // [RESPONSIVE] Popup menu dấu + (Tạo lịch hẹn / Bình chọn)
+const isUnblocking = ref(false);
+
+// Kiểm tra trạng thái bị chặn của phòng DIRECT hiện tại
+const isBlockedByMe = computed(() => {
+    return chatStore.activeRoom?.roomType === 'DIRECT' && Boolean(chatStore.activeRoom?.isBlockedByMe);
+});
+
+const isBlockedByOther = computed(() => {
+    return chatStore.activeRoom?.roomType === 'DIRECT' && Boolean(chatStore.activeRoom?.isBlockedByOther);
+});
+
+// Xử lý mở khóa / gỡ block người dùng
+const handleUnblock = async () => {
+    const peerId = chatStore.activeRoom?.peerId;
+    if (!peerId || isUnblocking.value) return;
+    try {
+        isUnblocking.value = true;
+        await unblockUser(peerId);
+        // Cập nhật lại store
+        chatStore.updateRoomBlockStatus(chatStore.activeRoomId, {
+            isBlockedByMe: false,
+            isBlockedByOther: false
+        });
+        await chatStore.fetchRooms();
+    } catch (err) {
+        console.error('Lỗi khi bỏ chặn người dùng:', err);
+    } finally {
+        isUnblocking.value = false;
+    }
+};
 
 // MẢNG LƯU TRỮ CÁC FILE/ẢNH ĐANG CHỜ GỬI (ĐÃ CHỌN)
 const selectedFiles = ref([]);
@@ -77,6 +109,12 @@ const handleClickOutside = (e) => {
         const triggerBtn = document.getElementById('faceLaugh');
         if (picker && !picker.contains(e.target) && triggerBtn && !triggerBtn.contains(e.target)) {
             showEmojiPicker.value = false;
+        }
+    }
+    if (showMoreMenu.value) {
+        const moreMenu = document.querySelector('.more-actions-wrapper');
+        if (moreMenu && !moreMenu.contains(e.target)) {
+            showMoreMenu.value = false;
         }
     }
 };
@@ -600,65 +638,101 @@ const handleEsc = () => {
         </div>
       </div>
 
-      <div class="input_area">
-      <font-awesome-icon 
-          class="icon_input" 
-          id="image" 
-          :icon="['fas', 'image']" 
-          @click="openImagePicker" 
-      />
+      <!-- 1. Trạng thái: Người dùng hiện tại đã chặn người này -->
+      <div v-if="isBlockedByMe" class="blocked-bar blocked-by-me">
+        <font-awesome-icon icon="ban" class="blocked-icon" />
+        <span class="blocked-text">Bạn đã chặn người dùng này. Bỏ chặn để tiếp tục trò chuyện.</span>
+        <button 
+          type="button" 
+          class="btn-unblock-action" 
+          :disabled="isUnblocking"
+          @click="handleUnblock"
+        >
+          <font-awesome-icon v-if="isUnblocking" icon="spinner" spin />
+          <font-awesome-icon v-else icon="unlock" />
+          <span>{{ isUnblocking ? 'Đang mở khóa...' : 'Bỏ chặn' }}</span>
+        </button>
+      </div>
 
-      <font-awesome-icon 
-          class="icon_input" 
-          id="paperClip" 
-          icon="paperclip" 
-          title="Đính kèm tệp"
-          @click="openFilePicker" 
-      />
+      <!-- 2. Trạng thái: Người dùng hiện tại bị người kia chặn -->
+      <div v-else-if="isBlockedByOther" class="blocked-bar blocked-by-other">
+        <font-awesome-icon icon="circle-exclamation" class="blocked-icon" />
+        <span class="blocked-text">Rất tiếc, bạn hiện không thể gửi tin nhắn cho người dùng này.</span>
+      </div>
 
-      <font-awesome-icon 
-          class="icon_input" 
-          id="createReminderBtn" 
-          icon="calendar-plus" 
-          title="Tạo lịch hẹn / nhắc nhở"
-          @click="emit('openCreateReminder')" 
-      />
+      <!-- 3. Trạng thái bình thường: Cho phép nhập tin nhắn -->
+      <div v-else class="input_area">
+        <!-- [RESPONSIVE] Nút dấu + nằm bên trong khung input (trái nhất), đồng bộ style như icon hình ảnh & emoji -->
+        <div class="more-actions-wrapper">
+          <font-awesome-icon
+            class="icon_input"
+            :class="{ active: showMoreMenu }"
+            icon="plus"
+            title="Thêm tiện ích"
+            @click.stop="showMoreMenu = !showMoreMenu"
+          />
 
-      <!-- Nút tạo cuộc bình chọn (Poll) chỉ hiện trong phòng nhóm -->
-      <font-awesome-icon 
-          v-if="chatStore.activeRoom?.roomType === 'GROUP'"
-          class="icon_input" 
-          id="createPollBtn" 
-          icon="chart-simple" 
-          title="Tạo cuộc bình chọn"
-          @click="emit('openCreatePoll')" 
-      />
-      
-      <font-awesome-icon 
-          class="icon_input" 
-          :class="{ active: showEmojiPicker }"
-          id="faceLaugh" 
-          icon="face-laugh-squint" 
-          title="Chọn biểu cảm"
-          @click.stop="toggleEmojiPicker" 
-      />
-      
-      <textarea 
-          ref="textareaRef"
-          v-model="text" 
-          placeholder="Nhập tin nhắn..." 
-          spellcheck="false" 
-          rows="1"
-          @input="handleInput"
-          @keydown="handleKeydown"
-      ></textarea>
-      <font-awesome-icon 
-          id="paperPlane" 
-          icon="paper-plane" 
-          style="cursor: pointer;"
-          @click="handleSend"
-      />
-  </div>
+          <div v-if="showMoreMenu" class="more-actions-popover" @click.stop>
+            <button
+              type="button"
+              class="more-action-item"
+              @click="showMoreMenu = false; openFilePicker()"
+            >
+              <font-awesome-icon icon="paperclip" class="more-action-icon" />
+              <span>Gửi file đính kèm</span>
+            </button>
+            <button
+              type="button"
+              class="more-action-item"
+              @click="showMoreMenu = false; emit('openCreateReminder')"
+            >
+              <font-awesome-icon icon="calendar-plus" class="more-action-icon" />
+              <span>Tạo lời nhắc</span>
+            </button>
+            <button
+              v-if="chatStore.activeRoom?.roomType === 'GROUP'"
+              type="button"
+              class="more-action-item"
+              @click="showMoreMenu = false; emit('openCreatePoll')"
+            >
+              <font-awesome-icon icon="chart-simple" class="more-action-icon" />
+              <span>Tạo bình chọn</span>
+            </button>
+          </div>
+        </div>
+
+        <font-awesome-icon 
+            class="icon_input" 
+            id="image" 
+            :icon="['fas', 'image']" 
+            @click="openImagePicker" 
+        />
+
+        <font-awesome-icon 
+            class="icon_input" 
+            :class="{ active: showEmojiPicker }"
+            id="faceLaugh" 
+            icon="face-laugh-squint" 
+            title="Chọn biểu cảm"
+            @click.stop="toggleEmojiPicker" 
+        />
+        
+        <textarea 
+            ref="textareaRef"
+            v-model="text" 
+            placeholder="Nhập tin nhắn..." 
+            spellcheck="false" 
+            rows="1"
+            @input="handleInput"
+            @keydown="handleKeydown"
+        ></textarea>
+        <font-awesome-icon 
+            id="paperPlane" 
+            icon="paper-plane" 
+            style="cursor: pointer;"
+            @click="handleSend"
+        />
+      </div>
     </div>
 
     <input 
@@ -867,6 +941,71 @@ const handleEsc = () => {
   color: #94a3b8;
   box-sizing: border-box;
   transition: all 0.2s ease;
+}
+
+/* Thanh hiển thị trạng thái bị chặn / chặn người khác */
+.blocked-bar {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 18px;
+  border-radius: 1.25rem;
+  font-size: 13.5px;
+  font-weight: 500;
+  box-sizing: border-box;
+  animation: slideDown 0.18s ease-out;
+}
+
+.blocked-by-me {
+  background-color: #f8fafc;
+  border: 1px solid #e2e8f0;
+  color: #475569;
+}
+
+.blocked-by-other {
+  background-color: #fef2f2;
+  border: 1px solid #fee2e2;
+  color: #ef4444;
+}
+
+.blocked-icon {
+  font-size: 15px;
+  flex-shrink: 0;
+}
+
+.blocked-text {
+  flex: 1;
+  text-align: center;
+  line-height: 1.4;
+}
+
+.btn-unblock-action {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 14px;
+  border-radius: 9999px;
+  border: none;
+  background-color: #2563eb;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s ease;
+  flex-shrink: 0;
+}
+
+.btn-unblock-action:hover:not(:disabled) {
+  background-color: #1d4ed8;
+  transform: translateY(-1px);
+  box-shadow: 0 4px 10px rgba(37, 99, 235, 0.25);
+}
+
+.btn-unblock-action:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
 }
 
 .input_area:focus-within {
@@ -1161,5 +1300,135 @@ const handleEsc = () => {
   padding: 2px 6px;
   border-radius: 6px;
   white-space: nowrap;
+}
+
+/* [RESPONSIVE] Thanh nhập liệu có nút dấu + bên ngoài (góc trái) gom Lịch hẹn & Bình chọn */
+.input_row_outer {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.input_row_outer .input_area {
+  flex: 1;
+  min-width: 0;
+}
+
+.more-actions-wrapper {
+  position: relative;
+  flex-shrink: 0;
+}
+
+.btn-more-actions {
+  width: 38px;
+  height: 38px;
+  border-radius: 50%;
+  border: 1px solid #e2e8f0;
+  background-color: #f8fafc;
+  color: #475569;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 16px;
+  cursor: pointer;
+  transition: all 0.2s ease;
+}
+
+.btn-more-actions:hover,
+.btn-more-actions.active {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+  color: #2563eb;
+}
+
+.btn-more-actions.active {
+  transform: rotate(45deg);
+}
+
+.more-actions-popover {
+  position: absolute;
+  bottom: calc(100% + 10px);
+  left: 0;
+  min-width: 210px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 14px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.14);
+  padding: 6px;
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.more-action-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background: transparent;
+  color: #1e293b;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.more-action-item:hover {
+  background-color: #f1f5f9;
+  color: #2563eb;
+}
+
+.more-action-icon {
+  width: 16px;
+  color: #2563eb;
+}
+
+/* [RESPONSIVE] Đảm bảo hover các icon trong khung input là hình tròn đều (không bị elip) */
+.input_area .icon_input,
+.input_area #paperPlane {
+  width: 34px;
+  height: 34px;
+  padding: 8px;
+  box-sizing: border-box;
+  border-radius: 50%;
+  flex-shrink: 0;
+}
+
+/* [RESPONSIVE] Fix khung input trên Mobile không bị xổ thanh cuộn dọc & gọn gàng */
+@media (max-width: 767px) {
+  .input_row_outer {
+    gap: 6px;
+  }
+
+  .btn-more-actions {
+    width: 34px;
+    height: 34px;
+    font-size: 14px;
+  }
+
+  .input_area {
+    padding: 6px 10px !important;
+    gap: 6px !important;
+  }
+
+  .input_area textarea {
+    overflow-y: hidden !important;
+    scrollbar-width: none;
+    min-height: 22px;
+    line-height: 1.4;
+    padding: 4px 2px !important;
+    font-size: 14px !important;
+  }
+
+  .input_area textarea::-webkit-scrollbar {
+    display: none;
+  }
 }
 </style>

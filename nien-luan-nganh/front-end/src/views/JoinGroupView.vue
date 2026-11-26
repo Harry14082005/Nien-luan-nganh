@@ -94,7 +94,7 @@ const handleAction = async () => {
     <div class="join-card">
       <!-- Logo ứng dụng -->
       <div class="logo-row">
-        <span class="logo-text">bluespace.</span>
+        <span class="logo-text">feam.</span>
       </div>
 
       <!-- Trạng thái Đang tải -->

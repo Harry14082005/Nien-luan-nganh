@@ -27,10 +27,15 @@ const props = defineProps({
     isInfoOpen: {
         type: Boolean,
         default: false
+    },
+    // [RESPONSIVE] Hiển thị nút quay lại danh sách phòng trên Mobile
+    showBack: {
+        type: Boolean,
+        default: false
     }
 })
 
-const emit = defineEmits(['toggleSearch', 'toggleInfo'])
+const emit = defineEmits(['toggleSearch', 'toggleInfo', 'back'])
 
 const isUserOnline = computed(() => {
     return Boolean(props.isOnline || props.StatusRoom === 'Đang hoạt động')
@@ -47,6 +52,15 @@ const getInitials = (name) => {
 <template>
 <div class="chatheader">
     <div class="left-header">
+    <button
+        v-if="showBack"
+        type="button"
+        class="mobile-back-btn"
+        title="Quay lại danh sách phòng"
+        @click="emit('back')"
+    >
+        <font-awesome-icon icon="chevron-left" />
+    </button>
     <div class="header-avatar-box">
         <UserAvatar
             :name="RoomName"
@@ -159,6 +173,61 @@ const getInitials = (name) => {
     color:#4b7bec;
     padding:8px;
     background-color: #e6edfd;
+}
+
+/* [RESPONSIVE] Nút quay lại & chống tràn chữ header trên Mobile */
+.mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    width: 36px;
+    height: 36px;
+    margin-right: 8px;
+    border: none;
+    border-radius: 10px;
+    background: #f1f5f9;
+    color: #1e293b;
+    font-size: 16px;
+    cursor: pointer;
+    flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+    .chatheader {
+        height: 60px;
+        min-height: 60px;
+        padding: 0 12px;
+    }
+
+    .left-header {
+        min-width: 0;
+        flex: 1;
+    }
+
+    .info-group {
+        min-width: 0;
+        margin-left: 10px;
+    }
+
+    .RoomName {
+        display: block;
+        font-size: 15px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .StatusRoom {
+        font-size: 12px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .right-header {
+        flex-shrink: 0;
+        margin-right: 0;
+    }
 }
 
 </style>

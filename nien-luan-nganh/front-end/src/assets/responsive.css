@@ -1,0 +1,157 @@
+/* ============================================================================
+ * [RESPONSIVE] Module CSS dùng chung cho toàn bộ ứng dụng (REQ-TU-01)
+ * - Hỗ trợ từ 360px trở lên (Mobile <= 767px, Tablet 768px - 1024px, Desktop > 1024px)
+ * - Không vỡ bố cục, không cuộn ngang ngoài ý muốn, tối ưu vùng chạm & xoay màn hình
+ * ============================================================================ */
+
+:root {
+  --nav-width-desktop: 80px;
+  --nav-width-tablet: 68px;
+  --nav-height-mobile: 58px;
+  --list-width-tablet: 270px;
+}
+
+html,
+body,
+#app {
+  max-width: 100%;
+  overflow-x: hidden;
+  box-sizing: border-box;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+/* [RESPONSIVE] Tránh ảnh / video tràn khung trên màn hình nhỏ (trừ ảnh crop avatar) */
+img:not(.draggable-image),
+video {
+  max-width: 100%;
+}
+
+/* [RESPONSIVE] Chuẩn hóa modal & bảng dữ liệu trên Mobile (<= 767px) */
+@media (max-width: 767px) {
+
+  /* Đảm bảo các modal overlay không bị tràn ngang và canh giữa màn hình (trừ bottom nav) */
+  [class*='modal-backdrop'],
+  [class*='modal-overlay'] {
+    padding: 12px 12px calc(var(--nav-height-mobile, 58px) + 12px) 12px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+
+  [class*='modal-content'],
+  [class*='modal-box'],
+  [class*='modal-card'],
+  [class*='modal-dialog'],
+  [class*='modal-container'] {
+    max-width: 94vw !important;
+    max-height: calc(100dvh - var(--nav-height-mobile, 58px) - 28px) !important;
+    margin: auto !important;
+  }
+
+  /* Nút bấm cảm ứng tối thiểu dễ thao tác */
+  button,
+  [role='button'] {
+    touch-action: manipulation;
+  }
+
+  /* [RESPONSIVE] Ẩn toàn bộ thanh .nameApp chứa logo trên các trang chính ở chế độ điện thoại để không dư khoảng trống */
+  .nameApp,
+  .logo-title {
+    display: none !important;
+  }
+
+  /* [RESPONSIVE] Thống nhất 1 chuẩn Header, Icon góc phải, Padding & Thanh tìm kiếm trên toàn bộ các trang Mobile */
+  .sidebar-header,
+  .header-section,
+  .ChatListSidebar .namePage {
+    padding: 12px 14px !important;
+    min-height: 56px;
+    box-sizing: border-box;
+  }
+
+  .sidebar-header .page-title,
+  .header-section .page-title,
+  .ChatListSidebar .left-namePage {
+    font-size: 20px !important;
+    line-height: 1.25;
+  }
+
+  .sidebar-header .settings-action-btn,
+  .sidebar-header .notif-icon-btn,
+  .header-section .add-button,
+  .ChatListSidebar .icon-new-chat {
+    width: 36px !important;
+    height: 36px !important;
+    border-radius: 10px !important;
+    padding: 0 !important;
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    flex-shrink: 0;
+  }
+
+  .search-container,
+  .ChatListSidebar .search_bar,
+  .ChatListSidebar .search-wrapper,
+  .ChatListSidebar .search-bar-container,
+  .ChatListSidebar .search {
+    padding: 0 14px 12px 14px !important;
+    margin: 0 !important;
+    width: 100% !important;
+    box-sizing: border-box !important;
+  }
+
+  .ChatListSidebar .namePage {
+    margin: 0 !important;
+  }
+
+  .search-box,
+  .ChatListSidebar .search-box,
+  .ChatListSidebar .search-bar {
+    height: 40px !important;
+    padding: 0 12px !important;
+    border-radius: 12px !important;
+  }
+
+  /* [RESPONSIVE] Đồng bộ chiều cao header 60px trên Mobile cho InfoSidebar, SearchSidebar & FilePreviewSidebar */
+  .chat-info-sidebar .sidebar-header,
+  .search-sidebar .search-header,
+  .file-preview-sidebar .preview-header {
+    height: 60px !important;
+    min-height: 60px !important;
+    padding: 0 12px !important;
+    box-sizing: border-box !important;
+  }
+}
+
+/* [RESPONSIVE] Logo thương hiệu canh thẳng hàng trong .auth-card cho trang Đăng nhập / Đăng ký trên Tablet & Mobile */
+.auth-mobile-brand {
+  display: none;
+}
+
+@media (max-width: 1024px) {
+  .auth-mobile-brand {
+    display: block;
+    position: fixed;
+    top: 16px;
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 20;
+    margin: 0;
+    text-align: center;
+    font-family: 'Quicksand', sans-serif;
+    font-size: 26px;
+    font-weight: 700;
+    letter-spacing: -0.5px;
+    line-height: 1.1;
+    background: linear-gradient(to right, #0a192f 0%, #1e3a8a 25%, #2563eb 50%, #3b82f6 75%, #60a5fa 100%);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    user-select: none;
+  }
+}

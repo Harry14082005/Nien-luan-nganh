@@ -12,6 +12,11 @@ public interface AiService {
     // Sinh JSON (cho lịch hẹn và poll)
     String generateJson(String prompt);
 
+    // Sinh JSON bằng model nhẹ/nhanh chuyên dùng cho dịch thuật tần suất cao
+    default String generateTranslationJson(String prompt) {
+        return generateJson(prompt);
+    }
+
     // Kiểm tra AI có khả dụng hay hông
     boolean isAvailable();
 }

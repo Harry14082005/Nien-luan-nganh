@@ -12,13 +12,22 @@ import {
   sendFriendRequest,
   cancelFriendRequest,
   blockUser,
-  unblockUser
+  unblockUser,
+  removeFriendship
 } from '@/api/contacts.api'
 import { getMe } from '@/api/auth.api'
 import { getUserById } from '@/api/user.api'
 import { useChatStore } from '@/stores/chat'
+import { initGlobalWebSocket } from '@/services/websocket'
+// [RESPONSIVE] Theo dõi breakpoint & vuốt xếp tầng quay lại trên Mobile
+import { useResponsive, useMobileSwipeBack } from '@/composables/useResponsive'
 
 const chatStore = useChatStore()
+const { isMobile } = useResponsive()
+const isMobileDetailOpen = ref(false)
+const contactSwipe = useMobileSwipeBack(isMobile, isMobileDetailOpen, () => {
+  isMobileDetailOpen.value = false
+})
 const startingChat = ref(false) // chặn bấm liên tục tạo phòng 2 lần
 const router = useRouter()
 const route = useRoute()
@@ -40,11 +49,38 @@ const errorMsg = ref('')
 // PHẦN 2: COMPUTED & TẢI DỮ LIỆU DANH BẠ / HỒ SƠ ĐANG CHỌN
 // █████████████████████████████████████████████████████████████████████████████
 
+// Đồng bộ trạng thái Đang hoạt động (online) realtime từ chatStore.rooms (WebSocket presence)
+const liveContacts = computed(() => {
+  return contacts.value.map((c) => {
+    const directRoom = chatStore.rooms.find(
+      (r) => r.roomType === 'DIRECT' && String(r.peerId) === String(c.id),
+    )
+    if (!directRoom) return c
+    const isOnline = Boolean(directRoom.isOnline)
+    return {
+      ...c,
+      online: isOnline,
+      statusText: isOnline ? 'Đang hoạt động' : 'Ngoại tuyến',
+    }
+  })
+})
+
 const selectedContact = computed(() => {
   if (standaloneContact.value && standaloneContact.value.id === selectedContactId.value) {
+    const directRoom = chatStore.rooms.find(
+      (r) => r.roomType === 'DIRECT' && String(r.peerId) === String(standaloneContact.value.id),
+    )
+    if (directRoom) {
+      const isOnline = Boolean(directRoom.isOnline)
+      return {
+        ...standaloneContact.value,
+        online: isOnline,
+        statusText: isOnline ? 'Đang hoạt động' : 'Ngoại tuyến',
+      }
+    }
     return standaloneContact.value
   }
-  return contacts.value.find((c) => c.id === selectedContactId.value) || contacts.value[0]
+  return liveContacts.value.find((c) => c.id === selectedContactId.value) || liveContacts.value[0]
 })
 
 const myInitials = computed(() => {
@@ -112,11 +148,21 @@ async function loadData() {
   }
 }
 
-onMounted(loadData)
+onMounted(() => {
+  initGlobalWebSocket()
+  if (chatStore.rooms.length === 0) {
+    chatStore.fetchRooms()
+  }
+  loadData()
+})
 
 function onSelectContact(contact) {
   standaloneContact.value = null
   selectedContactId.value = contact.id
+  // [RESPONSIVE] Trên Mobile, chọn liên hệ sẽ mở màn hình chi tiết
+  if (isMobile.value) {
+    isMobileDetailOpen.value = true
+  }
 }
 
 // █████████████████████████████████████████████████████████████████████████████
@@ -158,6 +204,23 @@ async function handleBlock(contact) {
   if (!confirm(`Chặn ${contact.name || 'người dùng này'}? Người này sẽ không thể gửi tin nhắn hay gọi cho bạn.`)) return
   try {
     await blockUser(targetId)
+
+    // Đảm bảo đã tải danh sách phòng (phòng trường hợp mới mở trang Danh bạ chưa vào Chat)
+    if (chatStore.rooms.length === 0) {
+      await chatStore.fetchRooms()
+    }
+
+    // Tìm phòng chat 1-1 với người bị chặn và bật cờ isBlockedByMe
+    const directRoom = chatStore.rooms.find(
+      (r) => r.roomType === 'DIRECT' && String(r.peerId) === String(targetId),
+    )
+    if (directRoom) {
+      chatStore.updateRoomBlockStatus(directRoom.roomId, {
+        isBlockedByMe: true,
+        isBlockedByOther: false,
+      })
+    }
+
     // Cập nhật người đang xem hiển thị trạng thái đã chặn
     standaloneContact.value = {
       ...(standaloneContact.value?.id === targetId ? standaloneContact.value : contact),
@@ -170,6 +233,19 @@ async function handleBlock(contact) {
   } catch (err) {
     console.error('Lỗi chặn người dùng:', err)
     alert(err?.response?.data?.message || 'Không chặn được người này')
+  }
+}
+
+async function handleRemoveContact(contact) {
+  if (!contact?.friendshipId) return
+  if (!confirm(`Xóa ${contact.name} khỏi danh sách bạn bè?`)) return
+  try {
+    await removeFriendship(contact.friendshipId)
+    isMobileDetailOpen.value = false
+    await loadData()
+  } catch (e) {
+    console.error('Lỗi xóa bạn:', e)
+    alert(e.response?.data?.message || 'Không xóa được bạn')
   }
 }
 
@@ -214,14 +290,14 @@ async function handleMessageContact(contact) {
 </script>
 
 <template>
-  <div class="app-container">
+  <div class="app-container" :class="{ 'mobile-detail-open': isMobile && isMobileDetailOpen }">
     <!-- Cột 1: Navigation Sidebar -->
     <NavigationSidebar current-page="contactList" />
 
     <!-- Cột 2: Danh sách liên hệ -->
     <div class="ContactListSidebar">
       <ContactList
-        :contacts="contacts"
+        :contacts="liveContacts"
         :selected-id="selectedContactId"
         @select="onSelectContact"
         @refresh="loadData"
@@ -230,9 +306,26 @@ async function handleMessageContact(contact) {
     </div>
 
     <!-- Cột 3: Chi tiết liên hệ -->
-    <div class="contacts-view">
+    <div
+      class="contacts-view"
+      :class="{ 'is-swiping': contactSwipe.isSwiping.value }"
+      :style="contactSwipe.detailStyle()"
+      @touchstart.passive="contactSwipe.onTouchStart"
+      @touchmove.passive="contactSwipe.onTouchMove"
+      @touchend="contactSwipe.onTouchEnd"
+    >
       <!-- Header / Topbar -->
       <div class="contacts-topbar">
+        <!-- [RESPONSIVE] Nút quay lại danh sách liên hệ trên Mobile -->
+        <button
+          v-if="isMobile"
+          type="button"
+          class="mobile-back-btn"
+          @click="isMobileDetailOpen = false"
+        >
+          <font-awesome-icon icon="chevron-left" />
+          <span>Danh bạ</span>
+        </button>
         <div class="topbar-actions">
         </div>
       </div>
@@ -253,6 +346,7 @@ async function handleMessageContact(contact) {
             @cancel-friend-request="handleCancelFriendRequest"
             @unblock="handleUnblock"
             @block="handleBlock"
+            @remove="handleRemoveContact"
           />
           <p v-else-if="!loading && !errorMsg" class="state-msg">
             Bạn chưa có liên hệ nào. Bấm dấu + để thêm bạn bè.
@@ -348,5 +442,79 @@ async function handleMessageContact(contact) {
 
 .state-error {
   color: #dc2626;
+}
+
+/* [RESPONSIVE] Nút quay lại trên Mobile */
+.mobile-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border: none;
+  border-radius: 10px;
+  background-color: #f1f5f9;
+  color: #1e293b;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ danh sách liên hệ bên trái */
+@media (max-width: 1024px) {
+  .app-container {
+    grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+
+  .contacts-body {
+    padding: 24px 20px;
+  }
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): Master-Detail xếp tầng + vuốt phải quay lại + Bottom Navigation Bar */
+@media (max-width: 767px) {
+  .app-container {
+    position: relative;
+    grid-template-columns: 1fr;
+    height: 100dvh;
+    padding-bottom: var(--nav-height-mobile, 58px);
+  }
+
+  .ContactListSidebar {
+    position: absolute;
+    inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    z-index: 1;
+  }
+
+  .contacts-view {
+    position: absolute;
+    inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    z-index: 5;
+    border-left: none;
+    transform: translateX(100%);
+    pointer-events: none;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+    transition: transform 0.26s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  .app-container.mobile-detail-open .contacts-view {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .contacts-view.is-swiping {
+    transition: none;
+  }
+
+  .contacts-topbar {
+    justify-content: space-between;
+    padding: 0 16px;
+    height: 58px;
+  }
+
+  .contacts-body {
+    padding: 16px;
+  }
 }
 </style>

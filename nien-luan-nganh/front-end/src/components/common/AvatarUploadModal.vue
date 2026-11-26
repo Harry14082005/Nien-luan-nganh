@@ -72,6 +72,9 @@ function onFileChange(e) {
 onMounted(() => {
   window.addEventListener('mousemove', onMouseMove)
   window.addEventListener('mouseup', onMouseUp)
+  // [RESPONSIVE] Hỗ trợ kéo di chuyển ảnh bằng cảm ứng trên điện thoại
+  window.addEventListener('touchmove', onTouchMove, { passive: false })
+  window.addEventListener('touchend', onMouseUp)
 
   if (props.file) {
     processFile(props.file)
@@ -81,6 +84,8 @@ onMounted(() => {
 onUnmounted(() => {
   window.removeEventListener('mousemove', onMouseMove)
   window.removeEventListener('mouseup', onMouseUp)
+  window.removeEventListener('touchmove', onTouchMove)
+  window.removeEventListener('touchend', onMouseUp)
 })
 
 watch(() => props.file, (newFile) => {
@@ -91,14 +96,21 @@ watch(() => props.file, (newFile) => {
 
 function startDrag(e) {
   if (!imageSrc.value) return
+  const point = e.touches ? e.touches[0] : e
   dragging.value = true
   dragStart.value = {
-    mx: e.clientX,
-    my: e.clientY,
+    mx: point.clientX,
+    my: point.clientY,
     x: imgTransform.x,
     y: imgTransform.y,
   }
   e.preventDefault()
+}
+
+function onTouchMove(e) {
+  if (!dragging.value || !e.touches?.length) return
+  e.preventDefault()
+  onMouseMove(e.touches[0])
 }
 
 function onMouseMove(e) {
@@ -188,7 +200,14 @@ async function handleSave() {
 </script>
 
 <template>
-  <div class="modal-backdrop" @click.self="$emit('cancel')">
+  <!-- [RESPONSIVE] Chặn sự kiện touch nổi bọt để kéo thanh zoom không làm trượt trang chat phía sau -->
+  <div
+    class="modal-backdrop"
+    @click.self="$emit('cancel')"
+    @touchstart.stop
+    @touchmove.stop
+    @touchend.stop
+  >
     <div class="modal-box">
       <div class="modal-header">
         <span>Chọn ảnh đại diện</span>
@@ -213,6 +232,9 @@ async function handleSave() {
               cursor: dragging ? 'grabbing' : 'grab'
             }"
             @mousedown="startDrag"
+            @touchstart.stop.prevent="startDrag"
+            @touchmove.stop.prevent="onTouchMove"
+            @touchend.stop="onMouseUp"
             alt="Upload preview"
           />
           

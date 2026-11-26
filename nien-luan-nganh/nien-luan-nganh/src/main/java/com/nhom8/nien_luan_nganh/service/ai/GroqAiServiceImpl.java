@@ -32,6 +32,11 @@ public class GroqAiServiceImpl implements AiService {
     @Value("${ai.groq.model:openai/gpt-oss-20b}")
     private String model;
 
+    // Model chuyên dùng cho dịch thuật (mặc định dùng chung ai.groq.model nếu chưa
+    // cấu hình riêng)
+    @Value("${ai.groq.translation-model:${ai.groq.model:openai/gpt-oss-20b}}")
+    private String translationModel;
+
     @Value("${ai.groq.url:https://api.groq.com/openai/v1/chat/completions}")
     private String apiUrl;
 
@@ -54,7 +59,15 @@ public class GroqAiServiceImpl implements AiService {
     // Sinh JSON (cho lịch hẹn và poll)
     public String generateJson(String prompt) {
         // Temperature 0.1 và bật response_format json_object
-        return generate(prompt, 0.1, true);
+        return generate(prompt, 0.1, true, model, maxTokens);
+    }
+
+    @Override
+
+    // Sinh JSON chuyên cho dịch thuật bằng model nhẹ (llama-3.1-8b-instant) để tăng
+    // tốc & tiết kiệm quota
+    public String generateTranslationJson(String prompt) {
+        return generate(prompt, 0.1, true, translationModel, Math.min(maxTokens, 512));
     }
 
     @Override
@@ -65,33 +78,23 @@ public class GroqAiServiceImpl implements AiService {
 
     // Hàm nội bộ gửi HTTP Request tới Groq theo chuẩn OpenAI Chat Completion
     private String generate(String prompt, double temperature, boolean jsonMode) {
+        return generate(prompt, temperature, jsonMode, jsonMode ? model : translationModel, maxTokens);
+    }
+
+    private String generate(String prompt, double temperature, boolean jsonMode, String targetModel, int tokenLimit) {
         // kiểm tra key có đúng chưa trước khi gửi
         if (!isAvailable()) {
             log.warn("Chưa cấu hình Groq API Key trong application.properties!");
             throw new AppException(ErrorCode.INVALID_INPUT);
         }
 
-        // Chuẩn bị payload chuẩn OpenAI:
-        /*
-         * {
-         * "model": "openai/gpt-oss-20b",
-         * "messages": [
-         * {
-         * "role": "user",
-         * "content": "Dịch câu này sang tiếng Anh: Xin chào"
-         * }
-         * ],
-         * "temperature": 0.2,
-         * "max_tokens": 1000
-         * }
-         */
         Map<String, Object> userMessage = Map.of("role", "user", "content", prompt);
 
         Map<String, Object> requestBody = new HashMap<>();
-        requestBody.put("model", model);
+        requestBody.put("model", targetModel);
         requestBody.put("messages", List.of(userMessage));
         requestBody.put("temperature", temperature);
-        requestBody.put("max_tokens", maxTokens);
+        requestBody.put("max_tokens", tokenLimit);
 
         // Bật chế độ ép trả về JSON nếu cần bóc tách dữ liệu
         if (jsonMode) {
@@ -99,7 +102,7 @@ public class GroqAiServiceImpl implements AiService {
         }
         try {
             log.info("========== [GROQ AI REQUEST] ==========");
-            log.info("Model: {}, Temperature: {}, JSON mode: {}", model, temperature, jsonMode);
+            log.info("Model: {}, Temperature: {}, JSON mode: {}", targetModel, temperature, jsonMode);
             log.debug("Prompt:\n{}", prompt);
 
             // gửi http post

@@ -12,7 +12,7 @@ import UserProfileEdit from '@/components/settings/UserProfileEdit.vue'
 import Modal_BlockedList from '@/components/settings/Modal_BlockedList.vue'
 import Modal_AuthCredentials from '@/components/settings/Modal_AuthCredentials.vue'
 import { getBlockedUsers } from '@/api/contacts.api'
-import { getImageUrl } from '@/api/user.api'
+import { getImageUrl, updateProfile } from '@/api/user.api'
 import { http } from '@/api/http'
 
 const router = useRouter()
@@ -42,13 +42,39 @@ const userProfile = ref({
   phoneNumber: '',
 })
 
-// Cài đặt tùy chọn chung
+// Cài đặt tùy chọn chung (bao gồm 2 cấu hình AI đồng bộ Backend)
 const settings = ref({
   messageNotifications: true,
   soundNotifications: false,
   readReceipts: true,
   darkMode: false,
+  autoTranslate: false,
+  aiSuggestionsEnabled: true,
 })
+
+const savingAiSetting = ref(false)
+
+async function handleToggleAiSetting(field, value) {
+  settings.value[field] = value
+  if (savingAiSetting.value) return
+  savingAiSetting.value = true
+  try {
+    const updated = await updateProfile({ [field]: value })
+    if (authStore.user) {
+      authStore.user = {
+        ...authStore.user,
+        autoTranslate: updated?.autoTranslate ?? settings.value.autoTranslate,
+        aiSuggestionsEnabled: updated?.aiSuggestionsEnabled ?? settings.value.aiSuggestionsEnabled,
+      }
+      localStorage.setItem('currentUser', JSON.stringify(authStore.user))
+    }
+  } catch (err) {
+    console.error('Lỗi cập nhật cài đặt AI:', err)
+    settings.value[field] = !value
+  } finally {
+    savingAiSetting.value = false
+  }
+}
 
 // █████████████████████████████████████████████████████████████████████████████
 // PHẦN 2: TẢI DỮ LIỆU HỒ SƠ CÁ NHÂN & DANH SÁCH CHẶN
@@ -90,6 +116,8 @@ async function loadProfile() {
         email: me.email || '',
         phoneNumber: me.phoneNumber || '',
       }
+      settings.value.autoTranslate = Boolean(me.autoTranslate)
+      settings.value.aiSuggestionsEnabled = me.aiSuggestionsEnabled !== false
     }
     loadBlockedCount()
   } catch (e) {
@@ -145,34 +173,21 @@ async function handleLogout() {
     <div class="settings-sidebar">
       <!-- App Header -->
       <section class="nameApp">
-        <div class="logo-title">bluespace.</div>
+        <div class="logo-title">feam.</div>
       </section>
 
       <!-- Sidebar Section Header -->
       <div class="sidebar-header">
         <div class="title-row">
           <h1 class="page-title">{{ activeTab === 'profile' ? 'Hồ sơ' : 'Cài đặt' }}</h1>
-          <button class="settings-action-btn" title="Tùy chọn">
-            <svg
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <line x1="4" y1="21" x2="4" y2="14" />
-              <line x1="4" y1="10" x2="4" y2="3" />
-              <line x1="12" y1="21" x2="12" y2="12" />
-              <line x1="12" y1="8" x2="12" y2="3" />
-              <line x1="20" y1="21" x2="20" y2="16" />
-              <line x1="20" y1="12" x2="20" y2="3" />
-              <line x1="1" y1="14" x2="7" y2="14" />
-              <line x1="9" y1="8" x2="15" y2="8" />
-              <line x1="17" y1="16" x2="23" y2="16" />
-            </svg>
+          <!-- [RESPONSIVE] Trên Mobile: bấm icon setting để mở Tùy chọn chung, bấm lại để về Hồ sơ cá nhân -->
+          <button
+            class="settings-action-btn"
+            :title="activeTab === 'profile' ? 'Tùy chọn chung' : 'Quay lại hồ sơ'"
+            @click="activeTab = activeTab === 'profile' ? 'general' : 'profile'"
+          >
+            <font-awesome-icon v-if="activeTab === 'general'" icon="chevron-left" />
+            <font-awesome-icon v-else icon="gear" />
           </button>
         </div>
       </div>
@@ -340,6 +355,38 @@ async function handleLogout() {
             </div>
           </div>
 
+          <!-- Card 2: Tính năng AI (đồng bộ Backend đa thiết bị) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge blue">
+                <font-awesome-icon icon="language" />
+              </div>
+              <div class="card-title-text">
+                <h3>Tính năng AI</h3>
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <SettingToggle
+                :model-value="settings.autoTranslate"
+                :disabled="savingAiSetting"
+                title="Tự động dịch tin nhắn mới"
+                description="Tự động dịch tin nhắn ngôn ngữ khác trong phòng đang mở"
+                @update:model-value="(val) => handleToggleAiSetting('autoTranslate', val)"
+              />
+
+              <div class="card-inner-divider"></div>
+
+              <SettingToggle
+                :model-value="settings.aiSuggestionsEnabled"
+                :disabled="savingAiSetting"
+                title="Gợi ý tạo bình chọn & lời nhắc"
+                description="Hiển thị gợi ý AI tự động khi hội thoại có nội dung hẹn lịch hoặc bình chọn"
+                @update:model-value="(val) => handleToggleAiSetting('aiSuggestionsEnabled', val)"
+              />
+            </div>
+          </div>
+
           <!-- Card 2: Quyền riêng tư & giao diện -->
           <div class="settings-card">
             <div class="card-title-group">
@@ -367,7 +414,7 @@ async function handleLogout() {
               <SettingToggle
                 v-model="settings.readReceipts"
                 title="Hiển thị đã xem"
-                description="Cho người khác biết khi bạn đã đọc tin nhắn"
+                description="Người khác biết bạn đã đọc tin nhắn"
               />
 
               <div class="card-inner-divider"></div>
@@ -378,10 +425,21 @@ async function handleLogout() {
                 title="Chế độ tối"
                 description="Chuyển sang giao diện dịu mắt hơn"
               />
+            </div>
+          </div>
 
-              <div class="card-inner-divider"></div>
+          <!-- Card 4: Danh sách chặn (cấu trúc đồng bộ với các settings-card khác) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge red">
+                <font-awesome-icon icon="ban" />
+              </div>
+              <div class="card-title-text">
+                <h3>Danh sách chặn</h3>
+              </div>
+            </div>
 
-              <!-- Mục Danh sách chặn -->
+            <div class="toggle-list">
               <div
                 class="settings-clickable-row"
                 role="button"
@@ -391,7 +449,7 @@ async function handleLogout() {
               >
                 <div class="clickable-row-left">
                   <div class="row-texts">
-                    <span class="row-title">Danh sách chặn</span>
+                    <span class="row-title">Người dùng đã chặn</span>
                     <span class="row-desc">Quản lý những người dùng bạn đã chặn</span>
                   </div>
                 </div>
@@ -426,19 +484,9 @@ async function handleLogout() {
               @keydown.enter="showAuthModal = true"
             >
               <div class="action-left">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <rect x="3" y="11" width="18" height="11" rx="2" ry="2" />
-                  <path d="M7 11V7a5 5 0 0 1 10 0v4" />
-                </svg>
+                <div class="card-icon-badge blue">
+                  <font-awesome-icon icon="lock" />
+                </div>
                 <span>Chỉnh sửa thông tin xác thực</span>
               </div>
               <svg
@@ -869,5 +917,81 @@ async function handleLogout() {
   color: #dc2626;
   font-size: 12px;
   font-weight: 700;
+}
+
+.card-icon-badge.red {
+  background-color: #fee2e2;
+  color: #dc2626;
+}
+
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ cột menu cài đặt bên trái */
+@media (max-width: 1024px) {
+  .app-container {
+    grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+
+  .settings-content-view {
+    padding: 24px 20px;
+  }
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): mặc định mở Hồ sơ cá nhân, thu gọn padding & chiều cao để hạn chế cuộn */
+@media (max-width: 767px) {
+  .app-container {
+    display: flex;
+    flex-direction: column;
+    height: 100dvh;
+    overflow-y: auto;
+    padding-bottom: var(--nav-height-mobile, 58px);
+  }
+
+  .settings-sidebar {
+    width: 100%;
+    height: auto;
+    border-right: none;
+    border-bottom: 1px solid #e6eaf2;
+    flex-shrink: 0;
+  }
+
+  .sidebar-header {
+    padding: 10px 14px;
+  }
+
+  .page-title {
+    font-size: 20px;
+  }
+
+  .nav-category,
+  .settings-menu-list {
+    display: none;
+  }
+
+  .settings-content-view {
+    width: 100%;
+    height: auto;
+    overflow-y: visible;
+    border-left: none;
+    padding: 10px 12px;
+  }
+
+  /* [RESPONSIVE] Ẩn phần chữ tiêu đề thừa ("Hồ sơ cá nhân / Xin chào...", "Cài đặt chung") trên Mobile */
+  .content-header {
+    display: none;
+  }
+
+  .settings-cards-wrap {
+    max-width: 100%;
+    gap: 10px;
+  }
+
+  .settings-card {
+    padding: 10px 12px;
+    border-radius: 14px;
+  }
+
+  .settings-card :deep(.toggle-row),
+  .settings-clickable-row {
+    padding: 7px 6px;
+  }
 }
 </style>

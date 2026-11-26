@@ -47,7 +47,6 @@ function handleMockAction(field) {
           </div>
           <div>
             <h3>Thông tin xác thực</h3>
-            <p class="header-desc">Quản lý email, số điện thoại và mật khẩu đăng nhập</p>
           </div>
         </div>
         <button class="close-btn" @click="emit('close')" title="Đóng">✕</button>

@@ -1,10 +1,11 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ChatItem from '@/components/chat/ChatItem.vue'
+import SearchBar from '@/components/common/SearchBar.vue'
 import Modal_AddFriend from './Modal_AddFriend.vue'
 import Modal_FriendRequests from './Modal_FriendRequests.vue'
 import ContactMenu from './ContactMenu.vue'
-import { removeFriendship, blockFriendship, getPendingFriendships } from '@/api/contacts.api.js'
+import { removeFriendship, getPendingFriendships } from '@/api/contacts.api.js'
 
 const emit = defineEmits(['select', 'refresh', 'block'])
 
@@ -16,20 +17,6 @@ async function handleRemove(contact) {
   } catch (e) {
     console.error('Lỗi xóa bạn:', e)
     alert(e.response?.data?.message || 'Không xóa được bạn')
-  }
-}
-
-async function handleBlock(contact) {
-  const targetId = contact?.id ?? contact?.userId
-  if (!targetId) return
-  if (!confirm(`Chặn ${contact.name}? Người này sẽ không thể gửi tin nhắn hay gọi cho bạn.`)) return
-  try {
-    await blockFriendship(targetId)
-    emit('block', contact)
-    emit('refresh')
-  } catch (e) {
-    console.error('Lỗi chặn người dùng:', e)
-    alert(e.response?.data?.message || 'Không chặn được người này')
   }
 }
 
@@ -88,18 +75,7 @@ const filteredContacts = computed(() => {
   <div class="contact-list-sidebar">
     <!-- App Header -->
     <section class="nameApp">
-      <div class="logo-title">bluespace.</div>
-      <div
-        class="icon-badge-wrapper"
-        title="Lời mời kết bạn"
-        role="button"
-        tabindex="0"
-        @click="showNewFriendRequestsModal = true"
-        @keydown.enter="showNewFriendRequestsModal = true"
-      >
-        <font-awesome-icon icon="user-plus" class="menu-icon" />
-        <span v-if="hasIncomingRequests" class="notification-dot"></span>
-      </div>
+      <div class="logo-title">feam.</div>
     </section>
 
     <!-- Page Header -->
@@ -110,29 +86,33 @@ const filteredContacts = computed(() => {
             <h1 class="page-title">Danh bạ</h1>
             <span class="contact-count">{{ filteredContacts.length }}</span>
           </div>
-          <button
-            class="add-button"
-            title="Thêm liên hệ"
-            style="cursor: pointer"
-            @click="showNewAddFriendModal = true"
-          >
-            <font-awesome-icon icon="plus" />
-          </button>
+          <!-- [RESPONSIVE] Đặt 2 nút Lời mời kết bạn & Thêm liên hệ cạnh nhau góc trên phải -->
+          <div class="header-right-actions">
+            <button
+              type="button"
+              class="add-button icon-badge-wrapper"
+              title="Lời mời kết bạn"
+              @click="showNewFriendRequestsModal = true"
+            >
+              <font-awesome-icon icon="user-plus" />
+              <span v-if="hasIncomingRequests" class="notification-dot"></span>
+            </button>
+            <button
+              type="button"
+              class="add-button"
+              title="Thêm liên hệ"
+              @click="showNewAddFriendModal = true"
+            >
+              <font-awesome-icon icon="plus" />
+            </button>
+          </div>
         </div>
       </div>
     </section>
 
-    <!-- Search Bar -->
+    <!-- Search Bar (dùng chung component SearchBar) -->
     <div class="search-container">
-      <div class="search-box">
-        <font-awesome-icon icon="magnifying-glass" class="search-icon" />
-        <input
-          v-model="searchQuery"
-          type="text"
-          placeholder="Tìm trong danh bạ"
-          spellcheck="false"
-        />
-      </div>
+      <SearchBar v-model="searchQuery" placeholder="Tìm trong danh bạ" />
     </div>
 
     <!-- Category Section -->
@@ -156,7 +136,7 @@ const filteredContacts = computed(() => {
       >
         <template #right>
           <div class="right-icon-wrap" @click.stop>
-            <ContactMenu @block="handleBlock(contact)" @remove="handleRemove(contact)" />
+            <ContactMenu @block="emit('block', contact)" @remove="handleRemove(contact)" />
           </div>
         </template>
       </ChatItem>
@@ -243,14 +223,20 @@ const filteredContacts = computed(() => {
 
 .notification-dot {
   position: absolute;
-  top: 14px;
-  right: 17px;
+  top: 4px;
+  right: 4px;
   width: 9px;
   height: 9px;
-  background-color: #2563eb;
+  background-color: #ef4444;
   border: 2px solid #ffffff;
   border-radius: 50%;
   pointer-events: none;
+}
+
+.header-right-actions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
 }
 
 .menu-icon {

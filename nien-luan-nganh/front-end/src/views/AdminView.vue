@@ -606,4 +606,22 @@ onUnmounted(() => {
     grid-template-columns: 1fr;
   }
 }
+
+/* [RESPONSIVE] Mobile (<= 767px): tối ưu khoảng cách, hỗ trợ từ 360px & bảng cuộn ngang cục bộ */
+@media (max-width: 767px) {
+  .admin-main {
+    padding: 16px 0 36px 0;
+  }
+
+  .admin-container {
+    padding: 0 14px;
+  }
+
+  .admin-layout :deep(table) {
+    display: block;
+    width: 100%;
+    overflow-x: auto;
+    -webkit-overflow-scrolling: touch;
+  }
+}
 </style>
