@@ -530,6 +530,54 @@ async function handleLogout() {
 
           <!-- Quick Navigation Actions -->
           <div class="action-links-group">
+            <!-- Cài đặt ứng dụng PWA -->
+            <div
+              v-if="!isPwaInstalled"
+              class="action-item pwa-install"
+              role="button"
+              tabindex="0"
+              @click="handleInstallPwa"
+              @keydown.enter="handleInstallPwa"
+            >
+              <div class="action-left">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Cài đặt ứng dụng Feam (PWA)</span>
+              </div>
+              <span class="badge-pwa-install">Cài đặt</span>
+            </div>
+
+            <div v-else class="action-item pwa-installed">
+              <div class="action-left">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+                <span>Ứng dụng Feam đã được cài đặt</span>
+              </div>
+              <span class="badge-pwa-installed">Đã cài</span>
+            </div>
 
             <!-- Đăng xuất khỏi BlueSpace -->
             <div
