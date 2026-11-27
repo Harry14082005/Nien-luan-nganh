@@ -844,9 +844,11 @@ const handleEsc = () => {
   width: 100%;
   box-sizing: border-box;
   padding: 12px 20px 16px 20px;
-  background-color: white;
-  border-top: 1px solid #e6edfd;
+  background-color: var(--chat-input-bar-bg, transparent);
+  border-top: 1px solid var(--chat-input-bar-border, rgba(0, 0, 0, 0.06));
   gap: 8px;
+  backdrop-filter: blur(8px);
+  transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 
 .reply-banner {

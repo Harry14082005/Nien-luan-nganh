@@ -276,6 +276,30 @@
           </div>
         </template>
 
+        <!-- 2.2.5 CHỦ ĐỀ & HÌNH NỀN KHUNG CHAT -->
+        <hr class="divider" />
+        <div class="accordion-section">
+          <div class="accordion-header" @click="isThemesExpanded = !isThemesExpanded">
+            <div class="header-left">
+              <font-awesome-icon icon="palette" class="section-icon theme-palette-icon" />
+              <span class="section-title">Chủ đề & Hình nền</span>
+            </div>
+            <font-awesome-icon
+              icon="chevron-right"
+              class="arrow-icon"
+              :class="{ 'arrow--down': isThemesExpanded }"
+            />
+          </div>
+
+          <div class="accordion-collapse" :class="{ 'is-expanded': isThemesExpanded }">
+            <div class="accordion-collapse-inner">
+              <div class="accordion-body" style="padding: 0;">
+                <ChatThemeSelector :room-id="chatStore.activeRoomId" />
+              </div>
+            </div>
+          </div>
+        </div>
+
         <!-- 2.3 DANH SÁCH THÀNH VIÊN (COLLAPSIBLE ACCORDION) - CHỈ CHO NHÓM CHAT -->
         <template v-if="isGroupRoom">
           <hr class="divider" />
@@ -1383,6 +1407,7 @@ import { useRouter } from 'vue-router';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import AvatarUploadModal from '@/components/common/AvatarUploadModal.vue';
 import ContactProfileCard from '@/components/contacts/ContactProfileCard.vue';
+import ChatThemeSelector from '@/components/chat/ChatThemeSelector.vue';
 import { useChatStore } from '@/stores/chat';
 import { useAuthStore } from '@/stores/auth';
 import { uploadRoomAvatar, updateRoomName } from '@/api/room.api';
@@ -1483,6 +1508,7 @@ const currentMediaTab = ref('IMAGE'); // 'IMAGE' | 'VIDEO' | 'FILE'
 // State quản lý Accordion đóng/mở các mục trên Sidebar
 const isMembersExpanded = ref(true);
 const isGroupOptionsExpanded = ref(false);
+const isThemesExpanded = ref(false);
 // [RESPONSIVE] Mặc định đóng Bình chọn và Lịch hẹn trên điện thoại (<= 767px) cho gọn
 const isDesktopInit = typeof window === 'undefined' || window.innerWidth > 767;
 const isRemindersExpanded = ref(isDesktopInit);
@@ -2936,6 +2962,10 @@ input:checked + .slider:before {
 
 .section-icon {
   font-size: 14px;
+  color: #64748b;
+}
+
+.theme-palette-icon {
   color: #64748b;
 }
 

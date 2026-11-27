@@ -77,20 +77,22 @@ const getInitials = (name) => {
     </div>
     </div>
     <div class="right-header">
-        <font-awesome-icon 
-            class="icon" 
-            :class="{ 'icon--active': isSearching }"
-            icon="magnifying-glass"
+        <div 
+            class="header-icon-btn" 
+            :class="{ 'is-active': isSearching }"
             title="Tìm kiếm tin nhắn trong đoạn chat (Ctrl+F)"
             @click="emit('toggleSearch')"
-        />
-        <font-awesome-icon 
-            class="icon" 
-            :class="{ 'icon--active': isInfoOpen }"
-            icon="list"
+        >
+            <font-awesome-icon icon="magnifying-glass" />
+        </div>
+        <div 
+            class="header-icon-btn" 
+            :class="{ 'is-active': isInfoOpen }"
             title="Thông tin hội thoại"
             @click="emit('toggleInfo')"
-        />
+        >
+            <font-awesome-icon icon="list" />
+        </div>
     </div>
 </div>
 
@@ -106,15 +108,17 @@ const getInitials = (name) => {
 .chatheader{
     display: flex;
     flex-shrink: 0;
-    background-color:white;
+    background-color: var(--chat-header-bg, #ffffff);
     width: 100%;
     height: 70px;
     min-height: 70px;
-    border-bottom: 1px solid #e6eaf2;
+    border-bottom: 1px solid var(--chat-header-border, #e6eaf2);
     padding: 0 24px;
     box-sizing: border-box;
     align-items: center;
     justify-content: space-between;
+    backdrop-filter: blur(12px);
+    transition: background-color 0.25s ease, border-color 0.25s ease;
 }
 .left-header{
     display: flex;
@@ -122,14 +126,37 @@ const getInitials = (name) => {
 }
 .right-header{
     display: flex;
-    color:rgba(34, 52, 81,0.3);
-    gap:2px;
-    font-size: 100%;
-    font-weight: 200;
-    margin-right: 5px;
-    align-self: center;
-    justify-items: center;
-    align-content: center;
+    align-items: center;
+    gap: 8px;
+    margin-right: 4px;
+}
+.header-icon-btn {
+    width: 36px;
+    height: 36px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    border-radius: 50%;
+    cursor: pointer;
+    color: var(--chat-header-icon-color, #475569);
+    background-color: var(--chat-header-icon-bg, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--chat-header-icon-border, rgba(0, 0, 0, 0.06));
+    font-size: 15px;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    box-sizing: border-box;
+}
+.header-icon-btn:hover {
+    color: var(--chat-theme-accent, #4b7bec) !important;
+    background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+    border-color: var(--chat-theme-accent, #4b7bec) !important;
+    transform: translateY(-1px);
+    box-shadow: 0 2px 8px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.2));
+}
+.header-icon-btn.is-active {
+    color: #ffffff !important;
+    background-color: var(--chat-theme-accent, #4b7bec) !important;
+    border-color: var(--chat-theme-accent, #4b7bec) !important;
+    box-shadow: 0 2px 10px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.35));
 }
 .info-group{
     display: flex;
@@ -143,7 +170,8 @@ const getInitials = (name) => {
     font-family:"Quicksand", sans-serif; 
     font-size: 17px;
     font-weight: 600;
-    color:rgb(34, 52, 81);
+    color: var(--chat-header-text, rgb(34, 52, 81));
+    transition: color 0.25s ease;
 }
 .status-wrap{
     display: flex;
@@ -152,7 +180,8 @@ const getInitials = (name) => {
 }
 .StatusRoom{
     font-size:14px;
-    color:#64748b;
+    color: var(--chat-header-subtext, #64748b);
+    transition: color 0.25s ease;
 }
 .online-dot {
     width: 10px;
@@ -161,18 +190,6 @@ const getInitials = (name) => {
     background-color: #22c55e;
     flex-shrink: 0;
     box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
-}
-.icon{
-    padding:8px;
-    cursor: pointer;
-    border-radius: 1.25rem;
-    transition: all 0.15s ease;
-}
-.icon:hover,
-.icon--active {
-    color:#4b7bec;
-    padding:8px;
-    background-color: #e6edfd;
 }
 
 /* [RESPONSIVE] Nút quay lại & chống tràn chữ header trên Mobile */

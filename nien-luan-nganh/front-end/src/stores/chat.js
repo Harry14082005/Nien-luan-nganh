@@ -6,6 +6,7 @@ import * as pollApi from '@/api/poll.api'
 import * as aiSuggestionApi from '@/api/aiSuggestion.api'
 import { wsService, subscribeToRoom } from '@/services/websocket'
 import { useAuthStore } from './auth'
+import { DEFAULT_THEME, getThemeById } from '@/constants/chatThemes'
 
 // =============================================================================
 // ██████████████████  CÁC HÀM BỔ TRỢ DÙNG CHUNG (HELPERS)  ████████████████████
@@ -65,6 +66,23 @@ function loadRoomOverrides() {
 function saveRoomOverrides(overrides) {
   try {
     localStorage.setItem('bluespace_room_overrides', JSON.stringify(overrides))
+  } catch { }
+}
+
+function loadRoomThemes() {
+  try {
+    const raw = localStorage.getItem('bluespace_room_themes')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') return parsed
+    }
+  } catch { }
+  return {}
+}
+
+function saveRoomThemes(themes) {
+  try {
+    localStorage.setItem('bluespace_room_themes', JSON.stringify(themes))
   } catch { }
 }
 
@@ -406,6 +424,7 @@ export const useChatStore = defineStore('chat', {
     loading: false,
     error: null,
     roomActivityOverrides: loadRoomOverrides(), // Lưu trạng thái hoạt động mới nhất của từng phòng để syncRoomsSilently không ghi đè
+    roomThemes: loadRoomThemes(), // Lưu cài đặt chủ đề giao diện (Theme & Wallpaper) theo từng phòng chat
 
     // --- [2] TIN NHẮN & PHÂN TRANG HAI CHIỀU (MESSAGES & PAGINATION) ---
     messages: [], // Danh sách tin nhắn thuộc phòng chat đang mở
@@ -3473,6 +3492,35 @@ export const useChatStore = defineStore('chat', {
       const targetRoomId = roomId || this.activeRoomId
       if (!targetRoomId || !type || !anchorMessageId) return null
       return await aiSuggestionApi.getAiSuggestions(targetRoomId, type, anchorMessageId)
+    },
+
+    // =========================================================================
+    // ████████████  PHẦN 9: QUẢN LÝ CHỦ ĐỀ PHÒNG CHAT (THEME & WALLPAPER)  █████
+    // =========================================================================
+    getRoomTheme(roomId) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId) return DEFAULT_THEME
+      return this.roomThemes[rId] || DEFAULT_THEME
+    },
+
+    setRoomTheme(roomId, theme) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId || !theme) return
+      this.roomThemes = {
+        ...this.roomThemes,
+        [rId]: theme,
+      }
+      saveRoomThemes(this.roomThemes)
+    },
+
+    resetRoomTheme(roomId) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId) return
+      this.roomThemes = {
+        ...this.roomThemes,
+        [rId]: DEFAULT_THEME,
+      }
+      saveRoomThemes(this.roomThemes)
     },
   },
 })

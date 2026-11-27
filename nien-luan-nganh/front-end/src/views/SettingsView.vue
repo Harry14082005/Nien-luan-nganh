@@ -11,6 +11,8 @@ import SettingToggle from '@/components/settings/SettingToggle.vue'
 import UserProfileEdit from '@/components/settings/UserProfileEdit.vue'
 import Modal_BlockedList from '@/components/settings/Modal_BlockedList.vue'
 import Modal_AuthCredentials from '@/components/settings/Modal_AuthCredentials.vue'
+import Modal_PwaInstallGuide from '@/components/settings/Modal_PwaInstallGuide.vue'
+import { usePwaInstall } from '@/composables/usePwaInstall'
 import { getBlockedUsers } from '@/api/contacts.api'
 import { getImageUrl, updateProfile } from '@/api/user.api'
 import { http } from '@/api/http'
@@ -24,7 +26,18 @@ const activeTab = ref('profile')
 // Modals
 const showBlockedListModal = ref(false)
 const showAuthModal = ref(false)
+const showPwaModal = ref(false)
 const blockedCount = ref(0)
+
+const { deferredPrompt, isInstalled: isPwaInstalled, installApp } = usePwaInstall()
+
+const handleInstallPwa = async () => {
+  if (deferredPrompt.value) {
+    await installApp()
+  } else {
+    showPwaModal.value = true
+  }
+}
 
 // Thông tin người dùng — load từ API
 const userProfile = ref({
@@ -575,6 +588,12 @@ async function handleLogout() {
       :phone-number="userProfile.phoneNumber"
       @close="showAuthModal = false"
     />
+
+    <!-- Modal Hướng dẫn cài đặt PWA -->
+    <Modal_PwaInstallGuide
+      :show="showPwaModal"
+      @close="showPwaModal = false"
+    />
   </div>
 </template>
 
@@ -877,6 +896,41 @@ async function handleLogout() {
 
 .action-item.danger:hover {
   background-color: #fef2f2;
+}
+
+.action-item.pwa-install {
+  border-color: #dbeafe;
+  background-color: #f8faff;
+  color: #1d4ed8;
+}
+
+.action-item.pwa-install:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.action-item.pwa-installed {
+  opacity: 0.85;
+  cursor: default;
+}
+
+.badge-pwa-install {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #2563eb;
+  padding: 4px 12px;
+  border-radius: 20px;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+
+.badge-pwa-installed {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #16a34a;
+  background-color: #dcfce7;
+  padding: 4px 12px;
+  border-radius: 20px;
 }
 
 /* Clickable row inside card (Danh sách chặn) */
