@@ -279,7 +279,7 @@ const formatPinContent = (msg) => {
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  z-index: 10;
+  z-index: 100;
   background: linear-gradient(180deg, #f8faff 0%, #edf3fc 100%);
   border-bottom: 1px solid #dce6f6;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);

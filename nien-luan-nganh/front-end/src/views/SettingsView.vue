@@ -11,6 +11,8 @@ import SettingToggle from '@/components/settings/SettingToggle.vue'
 import UserProfileEdit from '@/components/settings/UserProfileEdit.vue'
 import Modal_BlockedList from '@/components/settings/Modal_BlockedList.vue'
 import Modal_AuthCredentials from '@/components/settings/Modal_AuthCredentials.vue'
+import Modal_PwaInstallGuide from '@/components/settings/Modal_PwaInstallGuide.vue'
+import { usePwaInstall } from '@/composables/usePwaInstall'
 import { getBlockedUsers } from '@/api/contacts.api'
 import { getImageUrl } from '@/api/user.api'
 import { http } from '@/api/http'
@@ -24,7 +26,18 @@ const activeTab = ref('profile')
 // Modals
 const showBlockedListModal = ref(false)
 const showAuthModal = ref(false)
+const showPwaModal = ref(false)
 const blockedCount = ref(0)
+
+const { deferredPrompt, isInstalled: isPwaInstalled, installApp } = usePwaInstall()
+
+const handleInstallPwa = async () => {
+  if (deferredPrompt.value) {
+    await installApp()
+  } else {
+    showPwaModal.value = true
+  }
+}
 
 // Thông tin người dùng — load từ API
 const userProfile = ref({
@@ -417,6 +430,55 @@ async function handleLogout() {
 
           <!-- Quick Navigation Actions -->
           <div class="action-links-group">
+            <!-- Cài đặt ứng dụng PWA -->
+            <div
+              v-if="!isPwaInstalled"
+              class="action-item pwa-install"
+              role="button"
+              tabindex="0"
+              @click="handleInstallPwa"
+              @keydown.enter="handleInstallPwa"
+            >
+              <div class="action-left">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                  <polyline points="7 10 12 15 17 10" />
+                  <line x1="12" y1="15" x2="12" y2="3" />
+                </svg>
+                <span>Cài đặt ứng dụng Feam (PWA)</span>
+              </div>
+              <span class="badge-pwa-install">Cài đặt</span>
+            </div>
+
+            <div v-else class="action-item pwa-installed">
+              <div class="action-left">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
+                  <polyline points="22 4 12 14.01 9 11.01" />
+                </svg>
+                <span>Ứng dụng Feam đã được cài đặt</span>
+              </div>
+              <span class="badge-pwa-installed">Đã cài</span>
+            </div>
+
             <!-- Chỉnh sửa thông tin xác thực -->
             <div
               class="action-item"
@@ -511,6 +573,12 @@ async function handleLogout() {
       :email="userProfile.email"
       :phone-number="userProfile.phoneNumber"
       @close="showAuthModal = false"
+    />
+
+    <!-- Modal Hướng dẫn cài đặt PWA -->
+    <Modal_PwaInstallGuide
+      :show="showPwaModal"
+      @close="showPwaModal = false"
     />
   </div>
 </template>
@@ -814,6 +882,41 @@ async function handleLogout() {
 
 .action-item.danger:hover {
   background-color: #fef2f2;
+}
+
+.action-item.pwa-install {
+  border-color: #dbeafe;
+  background-color: #f8faff;
+  color: #1d4ed8;
+}
+
+.action-item.pwa-install:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.action-item.pwa-installed {
+  opacity: 0.85;
+  cursor: default;
+}
+
+.badge-pwa-install {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #2563eb;
+  padding: 4px 12px;
+  border-radius: 20px;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+
+.badge-pwa-installed {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #16a34a;
+  background-color: #dcfce7;
+  padding: 4px 12px;
+  border-radius: 20px;
 }
 
 /* Clickable row inside card (Danh sách chặn) */

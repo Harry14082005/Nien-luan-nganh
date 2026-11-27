@@ -77,6 +77,9 @@ import {
   faArrowsRotate,
   faExpand,
   faCompress,
+  faPalette,
+  faCloudArrowUp,
+  faArrowRotateLeft,
 } from '@fortawesome/free-solid-svg-icons'
 library.add(
   faCopy,
@@ -149,6 +152,9 @@ library.add(
   faXmark,
   faTrashCan,
   faSpinner,
+  faPalette,
+  faCloudArrowUp,
+  faArrowRotateLeft,
 )
 async function enableMocking() {
   if (import.meta.env.VITE_USE_MOCK !== 'true') return
