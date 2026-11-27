@@ -509,7 +509,16 @@ public class RoomMemberService {
             members = roomMemberRepository.findByRoomMemberId_RoomId(roomId);
         }
 
-        return members.stream().map(roomMemberMapper::toRoomMemberResponse).toList();
+        return members.stream().map(m -> {
+            RoomMemberResponse res = roomMemberMapper.toRoomMemberResponse(m);
+            // Quyền riêng tư 2 chiều: nếu thành viên khác tắt "Hiển thị đã xem", ẩn lastReadMessageId của họ
+            if (m.getUser() != null
+                    && !m.getUser().getUserId().equals(currentUserId)
+                    && Boolean.FALSE.equals(m.getUser().getReadReceiptsEnabled())) {
+                res.setLastReadMessageId(null);
+            }
+            return res;
+        }).toList();
     }
 
     // đổi quyền thành viên
@@ -678,6 +687,12 @@ public class RoomMemberService {
 
         if (updated) {
             roomMemberRepository.save(member);
+
+            // Quyền riêng tư: vẫn cập nhật lastReadMessageId trong DB để tính số tin chưa đọc,
+            // nhưng không broadcast sự kiện READ cho người khác nếu user tắt "Hiển thị đã xem"
+            if (member.getUser() != null && Boolean.FALSE.equals(member.getUser().getReadReceiptsEnabled())) {
+                return null;
+            }
 
             return MessageReceiptResponse.builder()
                     .roomId(roomId)

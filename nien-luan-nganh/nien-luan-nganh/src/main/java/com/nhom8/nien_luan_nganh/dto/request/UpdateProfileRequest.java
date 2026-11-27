@@ -24,4 +24,8 @@ public class UpdateProfileRequest {
     private Boolean autoTranslate; // Tự động dịch tin nhắn mới tới
 
     private Boolean aiSuggestionsEnabled; // Bật/tắt gợi ý tạo Poll & Reminder bằng AI
+
+    private Boolean messageNotifications; // Bật/tắt thông báo tin nhắn tổng thể
+
+    private Boolean readReceiptsEnabled; // Bật/tắt hiển thị trạng thái đã xem
 }

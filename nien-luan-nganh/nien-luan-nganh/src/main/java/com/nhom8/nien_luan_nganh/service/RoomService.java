@@ -245,6 +245,7 @@ public class RoomService {
             if (myMember != null) {
                 item.setLastDeliveredMessageId(myMember.getLastDeliveredMessageId());
                 item.setLastReadMessageId(myMember.getLastReadMessageId());
+                item.setMuted(Boolean.TRUE.equals(myMember.getIsMuted()));
             }
 
             // Gán tổng số hoạt động chưa đọc (tin nhắn + bình chọn + lịch hẹn mới)
@@ -681,5 +682,18 @@ public class RoomService {
                         messageMapper.toMessageResponse(savedSystemMessage)));
 
         return roomMapper.toRoomDetailResponse(room);
+    }
+
+    /**
+     * Tắt / Bật thông báo riêng cho 1 phòng chat (lưu DB vào room_members.is_muted)
+     */
+    @Transactional
+    public boolean setRoomMuted(UUID roomId, UUID currentUserId, boolean muted) {
+        RoomMember member = roomMemberRepository
+                .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(currentUserId, roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_ROOM_MEMBER));
+        member.setIsMuted(muted);
+        roomMemberRepository.save(member);
+        return muted;
     }
 }

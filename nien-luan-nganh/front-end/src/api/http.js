@@ -28,6 +28,19 @@ http.interceptors.response.use(
       return Promise.reject(err);
     }
 
+    // V1: Xử lý lỗi vượt giới hạn tần suất (HTTP 429 Too Many Requests / code 1075)
+    if (response?.status === 429 || response?.data?.code === 1075) {
+      const msg = response?.data?.message || "Bạn gửi quá nhanh, vui lòng thử lại sau";
+      try {
+        const { useNotificationStore } = await import("@/stores/notification");
+        const notificationStore = useNotificationStore();
+        notificationStore.showSystemToast("Giới hạn tần suất", msg);
+      } catch {
+        // Fallback nếu store chưa khởi tạo
+      }
+      return Promise.reject(err);
+    }
+
     if (response?.status === 401 && !isAuthCall && !config._retry) {
       config._retry = true;
       try {

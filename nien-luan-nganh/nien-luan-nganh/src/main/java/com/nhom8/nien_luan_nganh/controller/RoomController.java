@@ -154,4 +154,20 @@ public class RoomController {
         RoomDetailResponse response = roomService.joinRoomByInviteCode(inviteCode, currentUserId);
         return ResponseEntity.ok(ApiResponse.success(response, "Tham gia nhóm thành công"));
     }
+
+    /**
+     * API: Tắt / Bật thông báo riêng cho 1 phòng chat (lưu DB vào
+     * room_members.is_muted)
+     * PUT /api/v1/rooms/{roomId}/mute?muted=true|false
+     */
+    @PutMapping("/{roomId}/mute")
+    public ResponseEntity<ApiResponse<Boolean>> toggleMuteRoom(
+            Authentication authentication,
+            @PathVariable UUID roomId,
+            @RequestParam boolean muted) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        boolean result = roomService.setRoomMuted(roomId, currentUserId, muted);
+        return ResponseEntity
+                .ok(ApiResponse.success(result, muted ? "Đã tắt thông báo phòng" : "Đã bật thông báo phòng"));
+    }
 }

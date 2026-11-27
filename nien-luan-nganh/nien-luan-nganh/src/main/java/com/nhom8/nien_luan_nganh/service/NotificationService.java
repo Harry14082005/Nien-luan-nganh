@@ -8,6 +8,7 @@ import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.mapper.NotificationMapper;
 import com.nhom8.nien_luan_nganh.repository.NotificationRepository;
+import com.nhom8.nien_luan_nganh.repository.RoomMemberRepository;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.data.domain.Page;
@@ -26,6 +27,7 @@ import java.util.UUID;
 public class NotificationService {
 
     private final NotificationRepository notificationRepository;
+    private final RoomMemberRepository roomMemberRepository;
     private final NotificationMapper notificationMapper;
     private final SimpMessagingTemplate messagingTemplate;
 
@@ -51,6 +53,24 @@ public class NotificationService {
         // Chống tự gửi thông báo cho chính mình
         if (actor != null && recipient.getUserId().equals(actor.getUserId())) {
             return null;
+        }
+
+        // Tầng 1: Nếu người nhận tắt thông báo tổng thể (users.message_notifications = false) -> chặn mọi thông báo
+        if (Boolean.FALSE.equals(recipient.getMessageNotifications())) {
+            log.debug("🔕 Bỏ qua thông báo (type: {}) do user {} đã tắt thông báo tổng thể", type, recipient.getUserId());
+            return null;
+        }
+
+        // Tầng 2: Nếu thông báo thuộc 1 phòng chat và người nhận đã tắt thông báo phòng đó (room_members.is_muted = true) -> chặn
+        if (roomId != null) {
+            boolean isRoomMuted = roomMemberRepository
+                    .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(recipient.getUserId(), roomId)
+                    .map(m -> Boolean.TRUE.equals(m.getIsMuted()))
+                    .orElse(false);
+            if (isRoomMuted) {
+                log.debug("🔕 Bỏ qua thông báo (type: {}) do user {} đã tắt thông báo phòng {}", type, recipient.getUserId(), roomId);
+                return null;
+            }
         }
 
         Notification notification = Notification.builder()

@@ -38,6 +38,7 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             "OR u.phoneNumber LIKE CONCAT('%', :query, '%') " +
             "OR LOWER(u.username) LIKE LOWER(CONCAT('%', :query, '%'))) " +
             "AND (u.isBanned = false OR u.isBanned IS NULL) " +
+            "AND u.role != com.nhom8.nien_luan_nganh.enums.UserRole.SUPER_ADMIN " +
             "AND u.userId != :currentUserId")
     Page<User> searchUsers(
             @Param("query") String query,

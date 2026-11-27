@@ -221,6 +221,7 @@ function getLastMessageText(room) {
         :unread="c.unreadCount || 0"
         :has-unread="Boolean(c.hasUnread || (c.unreadCount && c.unreadCount > 0))"
         :has-mention="Boolean(c.hasMention && (c.hasUnread || (c.unreadCount && c.unreadCount > 0)))"
+        :muted="Boolean(c.isMuted || c.muted)"
         :online="c.roomType === 'DIRECT' ? !!c.isOnline : false"
         :active="c.roomId === chatStore.activeRoomId"
         @select="handleSelectRoom(c.roomId)"

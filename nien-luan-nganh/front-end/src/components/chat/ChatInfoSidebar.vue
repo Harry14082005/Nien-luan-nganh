@@ -1505,8 +1505,16 @@ const filteredMembersList = computed(() => {
   );
 });
 
-// State bật/tắt thông báo
-const isNotificationMuted = ref(false);
+// State bật/tắt thông báo (đồng bộ từ props.room.isMuted / props.room.muted trong DB)
+const isNotificationMuted = ref(Boolean(props.room?.isMuted || props.room?.muted));
+
+watch(
+  () => [props.room?.roomId, props.room?.isMuted, props.room?.muted],
+  ([, isMuted, muted]) => {
+    isNotificationMuted.value = Boolean(isMuted || muted);
+  },
+  { immediate: true }
+);
 
 const toggleNotification = () => {
   isNotificationMuted.value = !isNotificationMuted.value;

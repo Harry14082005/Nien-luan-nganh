@@ -42,22 +42,21 @@ const userProfile = ref({
   phoneNumber: '',
 })
 
-// Cài đặt tùy chọn chung (bao gồm 2 cấu hình AI đồng bộ Backend)
+// Cài đặt tùy chọn chung (đồng bộ trực tiếp với Database qua updateProfile)
 const settings = ref({
   messageNotifications: true,
   soundNotifications: false,
-  readReceipts: true,
-  darkMode: false,
+  readReceiptsEnabled: true,
   autoTranslate: false,
   aiSuggestionsEnabled: true,
 })
 
-const savingAiSetting = ref(false)
+const savingSetting = ref(false)
 
-async function handleToggleAiSetting(field, value) {
+async function handleToggleUserSetting(field, value) {
   settings.value[field] = value
-  if (savingAiSetting.value) return
-  savingAiSetting.value = true
+  if (savingSetting.value) return
+  savingSetting.value = true
   try {
     const updated = await updateProfile({ [field]: value })
     if (authStore.user) {
@@ -65,14 +64,16 @@ async function handleToggleAiSetting(field, value) {
         ...authStore.user,
         autoTranslate: updated?.autoTranslate ?? settings.value.autoTranslate,
         aiSuggestionsEnabled: updated?.aiSuggestionsEnabled ?? settings.value.aiSuggestionsEnabled,
+        messageNotifications: updated?.messageNotifications ?? settings.value.messageNotifications,
+        readReceiptsEnabled: updated?.readReceiptsEnabled ?? settings.value.readReceiptsEnabled,
       }
       localStorage.setItem('currentUser', JSON.stringify(authStore.user))
     }
   } catch (err) {
-    console.error('Lỗi cập nhật cài đặt AI:', err)
+    console.error('Lỗi cập nhật cài đặt:', err)
     settings.value[field] = !value
   } finally {
-    savingAiSetting.value = false
+    savingSetting.value = false
   }
 }
 
@@ -118,6 +119,8 @@ async function loadProfile() {
       }
       settings.value.autoTranslate = Boolean(me.autoTranslate)
       settings.value.aiSuggestionsEnabled = me.aiSuggestionsEnabled !== false
+      settings.value.messageNotifications = me.messageNotifications !== false
+      settings.value.readReceiptsEnabled = me.readReceiptsEnabled !== false
     }
     loadBlockedCount()
   } catch (e) {
@@ -338,11 +341,13 @@ async function handleLogout() {
             </div>
 
             <div class="toggle-list">
-              <!-- Thông báo tin nhắn -->
+              <!-- Thông báo tin nhắn (tầng 1 tổng thể, lưu DB) -->
               <SettingToggle
-                v-model="settings.messageNotifications"
+                :model-value="settings.messageNotifications"
+                :disabled="savingSetting"
                 title="Thông báo tin nhắn"
                 description="Nhận thông báo khi có tin nhắn mới"
+                @update:model-value="(val) => handleToggleUserSetting('messageNotifications', val)"
               />
 
               <!-- Âm thanh thông báo (giữ trong code nhưng ẩn theo yêu cầu) -->
@@ -369,25 +374,25 @@ async function handleLogout() {
             <div class="toggle-list">
               <SettingToggle
                 :model-value="settings.autoTranslate"
-                :disabled="savingAiSetting"
+                :disabled="savingSetting"
                 title="Tự động dịch tin nhắn mới"
                 description="Tự động dịch tin nhắn ngôn ngữ khác trong phòng đang mở"
-                @update:model-value="(val) => handleToggleAiSetting('autoTranslate', val)"
+                @update:model-value="(val) => handleToggleUserSetting('autoTranslate', val)"
               />
 
               <div class="card-inner-divider"></div>
 
               <SettingToggle
                 :model-value="settings.aiSuggestionsEnabled"
-                :disabled="savingAiSetting"
+                :disabled="savingSetting"
                 title="Gợi ý tạo bình chọn & lời nhắc"
                 description="Hiển thị gợi ý AI tự động khi hội thoại có nội dung hẹn lịch hoặc bình chọn"
-                @update:model-value="(val) => handleToggleAiSetting('aiSuggestionsEnabled', val)"
+                @update:model-value="(val) => handleToggleUserSetting('aiSuggestionsEnabled', val)"
               />
             </div>
           </div>
 
-          <!-- Card 2: Quyền riêng tư & giao diện -->
+          <!-- Card 3: Quyền riêng tư (đã bỏ chế độ tối theo thống nhất) -->
           <div class="settings-card">
             <div class="card-title-group">
               <div class="card-icon-badge purple">
@@ -405,25 +410,18 @@ async function handleLogout() {
                 </svg>
               </div>
               <div class="card-title-text">
-                <h3>Quyền riêng tư & giao diện</h3>
+                <h3>Quyền riêng tư</h3>
               </div>
             </div>
 
             <div class="toggle-list">
-              <!-- Hiển thị đã xem -->
+              <!-- Hiển thị đã xem (lưu DB) -->
               <SettingToggle
-                v-model="settings.readReceipts"
+                :model-value="settings.readReceiptsEnabled"
+                :disabled="savingSetting"
                 title="Hiển thị đã xem"
                 description="Người khác biết bạn đã đọc tin nhắn"
-              />
-
-              <div class="card-inner-divider"></div>
-
-              <!-- Chế độ tối -->
-              <SettingToggle
-                v-model="settings.darkMode"
-                title="Chế độ tối"
-                description="Chuyển sang giao diện dịu mắt hơn"
+                @update:model-value="(val) => handleToggleUserSetting('readReceiptsEnabled', val)"
               />
             </div>
           </div>
@@ -473,35 +471,52 @@ async function handleLogout() {
             </div>
           </div>
 
+          <!-- Card 5: Thông tin xác thực (đồng bộ cấu trúc với các settings-card phía trên) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge blue">
+                <font-awesome-icon icon="lock" />
+              </div>
+              <div class="card-title-text">
+                <h3>Thông tin xác thực</h3>
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <div
+                class="settings-clickable-row"
+                role="button"
+                tabindex="0"
+                @click="showAuthModal = true"
+                @keydown.enter="showAuthModal = true"
+              >
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Chỉnh sửa thông tin xác thực</span>
+                    <span class="row-desc">Cập nhật email, số điện thoại và mật khẩu</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <svg
+                    class="chevron-icon"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Quick Navigation Actions -->
           <div class="action-links-group">
-            <!-- Chỉnh sửa thông tin xác thực -->
-            <div
-              class="action-item"
-              role="button"
-              tabindex="0"
-              @click="showAuthModal = true"
-              @keydown.enter="showAuthModal = true"
-            >
-              <div class="action-left">
-                <div class="card-icon-badge blue">
-                  <font-awesome-icon icon="lock" />
-                </div>
-                <span>Chỉnh sửa thông tin xác thực</span>
-              </div>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </div>
 
             <!-- Đăng xuất khỏi BlueSpace -->
             <div

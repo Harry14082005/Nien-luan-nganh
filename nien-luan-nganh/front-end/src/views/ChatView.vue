@@ -35,6 +35,7 @@ import MediaLightboxModal from '@/components/chat/MediaLightboxModal.vue'
 import ContactProfileCard from '@/components/contacts/ContactProfileCard.vue'
 import { initGlobalWebSocket } from '@/services/websocket'
 import { getRoomMembers } from '@/api/room.api'
+import { http } from '@/api/http'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { resolveFileUrl } from '@/api/storage.api';
 import {
@@ -130,12 +131,16 @@ const handleRoomSelected = () => {
 // [RESPONSIVE] Vuốt ngang xếp tầng 3 lớp thống nhất & mượt mà (ChatList -> ChatView -> InfoSidebar)
 const swipeOffsetX = ref(0)
 const infoSwipeOffsetX = ref(0)
+const infoRevealOffsetX = ref(0) // Kéo từ phải sang trái để kéo dần InfoSidebar lớp 3 vào theo ngón tay
+const isPeekingInfoSidebar = ref(false)
 const isSwiping = ref(false)
 let touchStartX = 0
 let touchStartY = 0
 let swipeLocked = false
+let swipeIgnored = false
 
 const handleChatTouchStart = (e) => {
+  swipeIgnored = true
   // [RESPONSIVE] Tắt vuốt ngang khi đang mở Xem trước file (để người dùng vuốt ngang xem nội dung file bình thường)
   if (!isMobile.value || !isMobileChatOpen.value || activePreviewFile.value || !e.touches?.length) return
   // [RESPONSIVE] Tắt swipe xếp tầng khi đang mở bất kỳ popup/modal/emoji nào hoặc chạm vào vùng pending-files-bar / input
@@ -145,16 +150,19 @@ const handleChatTouchStart = (e) => {
   ) {
     return
   }
+  swipeIgnored = false
   touchStartX = e.touches[0].clientX
   touchStartY = e.touches[0].clientY
   swipeLocked = false
   isSwiping.value = false
   swipeOffsetX.value = 0
   infoSwipeOffsetX.value = 0
+  infoRevealOffsetX.value = 0
+  isPeekingInfoSidebar.value = false
 }
 
 const handleChatTouchMove = (e) => {
-  if (!isMobile.value || !isMobileChatOpen.value || !e.touches?.length) return
+  if (swipeIgnored || !isMobile.value || !isMobileChatOpen.value || !e.touches?.length) return
   const dx = e.touches[0].clientX - touchStartX
   const dy = e.touches[0].clientY - touchStartY
 
@@ -173,17 +181,21 @@ const handleChatTouchMove = (e) => {
   const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
 
   if (hasLayer3Open) {
-    // Lớp 3 (InfoSidebar / FilePreview / Search) đang mở: kéo sang phải để trượt đóng lớp 3, quay về ChatView lớp 2
-    infoSwipeOffsetX.value = dx > 0 ? Math.min(dx, window.innerWidth) : 0
+    // Lớp 3 (InfoSidebar / Search) đang mở: kéo sang phải để trượt đóng lớp 3, quay về ChatView lớp 2
+    infoSwipeOffsetX.value = dx > 0 ? Math.min(dx * 0.9, window.innerWidth) : 0
     return
   }
 
   if (dx > 0) {
     // Lớp 2 (ChatView): kéo sang phải trượt lộ ChatList lớp 1
-    swipeOffsetX.value = Math.min(dx, window.innerWidth)
+    isPeekingInfoSidebar.value = false
+    infoRevealOffsetX.value = 0
+    swipeOffsetX.value = Math.min(dx * 0.9, window.innerWidth)
   } else {
-    // Kéo sang trái: hiệu ứng dây thun nhẹ chuẩn bị mở lớp 3 (InfoSidebar)
-    swipeOffsetX.value = Math.max(dx * 0.22, -48)
+    // Kéo từ phải sang trái: hiện dần lớp 3 (InfoSidebar) trượt theo ngón tay với độ nặng dây thun nhẹ
+    swipeOffsetX.value = 0
+    isPeekingInfoSidebar.value = true
+    infoRevealOffsetX.value = Math.max(dx * 0.82, -window.innerWidth)
   }
 }
 
@@ -191,9 +203,11 @@ const handleChatTouchEnd = () => {
   if (!isSwiping.value) return
   const chatOffset = swipeOffsetX.value
   const infoOffset = infoSwipeOffsetX.value
+  const revealOffset = infoRevealOffsetX.value
   isSwiping.value = false
   swipeOffsetX.value = 0
   infoSwipeOffsetX.value = 0
+  infoRevealOffsetX.value = 0
 
   if (activePreviewFile.value) {
     if (infoOffset > 80) handleCloseFilePreview()
@@ -208,10 +222,16 @@ const handleChatTouchEnd = () => {
     return
   }
 
+  if (isPeekingInfoSidebar.value) {
+    isPeekingInfoSidebar.value = false
+    if (revealOffset < -85) {
+      isInfoSidebarOpen.value = true
+    }
+    return
+  }
+
   if (chatOffset > 85) {
     handleMobileBackToList()
-  } else if (chatOffset < -28) {
-    isInfoSidebarOpen.value = true
   }
 }
 
@@ -225,8 +245,17 @@ const mobileChatViewStyle = computed(() => {
 })
 
 const mobileInfoSidebarStyle = computed(() => {
-  const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
-  if (!isMobile.value || !hasLayer3Open || infoSwipeOffsetX.value === 0) return {}
+  if (!isMobile.value) return {}
+  // Đang kéo từ phải sang trái để mở dần InfoSidebar
+  if (isPeekingInfoSidebar.value && !isInfoSidebarOpen.value) {
+    return {
+      transform: `translateX(calc(100% + ${infoRevealOffsetX.value}px))`,
+      transition: 'none',
+      animation: 'none',
+    }
+  }
+  const hasLayer3Open = isInfoSidebarOpen.value || showSearchBar.value
+  if (!hasLayer3Open || infoSwipeOffsetX.value === 0) return {}
   return {
     transform: `translateX(${infoSwipeOffsetX.value}px)`,
     transition: isSwiping.value ? 'none' : undefined,
@@ -707,8 +736,19 @@ const handleCloseInfo = () => {
   localStorage.setItem('isChatInfoSidebarOpen', 'false')
 }
 
-const handleMuteNotification = (isMuted) => {
+const handleMuteNotification = async (isMuted) => {
   isNotificationMuted.value = isMuted
+  const roomId = chatStore.activeRoomId
+  if (!roomId) return
+  try {
+    await http.put(`/rooms/${roomId}/mute`, null, { params: { muted: isMuted } })
+    const idx = chatStore.rooms.findIndex((r) => String(r.roomId) === String(roomId))
+    if (idx !== -1) {
+      chatStore.rooms[idx] = { ...chatStore.rooms[idx], isMuted, muted: isMuted }
+    }
+  } catch (err) {
+    console.error('Lỗi cập nhật tắt/bật thông báo phòng:', err)
+  }
 }
 
 const handleGlobalKeyDown = (e) => {
@@ -1286,6 +1326,8 @@ const getMessageReceiptInfo = (msg, idx) => {
   const msgIdStr = String(msg.messageId)
   const indexMap = messageIndexById.value
   const others = otherRoomMembers.value
+  // Quyền riêng tư 2 chiều: nếu mình tắt "Hiển thị đã xem" thì cũng không thấy ai đã xem tin nhắn của mình
+  const canShowReadReceipts = authStore.user?.readReceiptsEnabled !== false
 
   // Trường hợp 1: Đây là tin nhắn mới nhất do chính mình gửi
   if (lastMyMessageId.value && msgIdStr === lastMyMessageId.value) {
@@ -1307,7 +1349,7 @@ const getMessageReceiptInfo = (msg, idx) => {
       const readIdx = readId && indexMap.has(readId) ? indexMap.get(readId) : -1
       const delivIdx = delivId && indexMap.has(delivId) ? indexMap.get(delivId) : -1
 
-      const hasRead = readId === msgIdStr || readIdx >= idx
+      const hasRead = canShowReadReceipts && (readId === msgIdStr || readIdx >= idx)
       const hasDelivered = hasRead || delivId === msgIdStr || delivIdx >= idx
 
       if (hasRead) {
@@ -1343,7 +1385,7 @@ const getMessageReceiptInfo = (msg, idx) => {
   }
 
   // Trường hợp 2: Các tin nhắn cũ hơn của mình mà có người dừng mốc đọc ngay tại tin nhắn đó
-  if (isMyMessage(msg) && others.length > 0) {
+  if (canShowReadReceipts && isMyMessage(msg) && others.length > 0) {
     const parkedReaders = others.filter(
       (member) => member.lastReadMessageId && String(member.lastReadMessageId) === msgIdStr,
     )
@@ -2269,7 +2311,7 @@ watch(
       <!-- Sidebar Thông tin phòng chat bên phải (Chat Info Sidebar phong cách Zalo PC / Telegram) -->
       <Transition name="search-drawer">
         <ChatInfoSidebar
-          v-if="isInfoSidebarOpen"
+          v-if="isInfoSidebarOpen || isPeekingInfoSidebar"
           :style="mobileInfoSidebarStyle"
           :room="chatStore.activeRoom || {}"
           :members="chatStore.activeRoomMembers"
