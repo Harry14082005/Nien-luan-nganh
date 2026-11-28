@@ -42,7 +42,9 @@ public enum ErrorCode {
         ALREADY_IN_ROOM(1032, "Người dùng đã tham gia phòng chat", HttpStatus.BAD_REQUEST),
         ROOM_MEMBER_PENDING(1033, "Yêu cầu tham gia nhóm của bạn đang chờ phê duyệt", HttpStatus.BAD_REQUEST),
         ROOM_MEMBER_NOT_FOUND(1034, "Không tìm thấy thông tin thành viên trong nhóm", HttpStatus.NOT_FOUND),
-        NOT_ROOM_ADMIN(1035, "Hành động chỉ dành cho Trưởng nhóm hoặc Phó nhóm", HttpStatus.FORBIDDEN),
+        NOT_ROOM_ADMIN(1035, "Hành động chỉ dành cho Quản trị viên", HttpStatus.FORBIDDEN),
+        LAST_ADMIN_CANNOT_DEMOTE(1036, "Bạn không thể từ chức vì bạn là Quản trị viên duy nhất của nhóm",
+                        HttpStatus.BAD_REQUEST),
         INVALID_INVITE_LINK(1036, "Link tham gia nhóm không hợp lệ hoặc không tồn tại", HttpStatus.NOT_FOUND),
 
         // --- Phân hệ Tin nhắn & Dịch thuật (1050 - 1069) ---

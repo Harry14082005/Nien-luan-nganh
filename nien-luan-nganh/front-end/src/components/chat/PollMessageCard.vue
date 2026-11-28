@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, nextTick } from 'vue'
 import { useChatStore } from '@/stores/chat'
 import { resolveFileUrl } from '@/api/storage.api'
@@ -385,7 +385,6 @@ const handleClosePoll = async () => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap');
 
 /* Khung thẻ cố định 335px đồng bộ 100% với ReminderMessageCard */
 .poll-card {

@@ -12,7 +12,7 @@ export default defineConfig({
     vueDevTools(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.ico', 'apple-touch-icon.png', 'pwa-icon.svg'],
+      includeAssets: ['logo/feam_logo.png'],
       manifest: {
         name: 'Feam - Trò chuyện trực tuyến',
         short_name: 'Feam',
@@ -26,17 +26,17 @@ export default defineConfig({
         start_url: '/',
         icons: [
           {
-            src: '/pwa-192x192.png',
+            src: '/logo/feam_logo.png',
             sizes: '192x192',
             type: 'image/png'
           },
           {
-            src: '/pwa-512x512.png',
+            src: '/logo/feam_logo.png',
             sizes: '512x512',
             type: 'image/png'
           },
           {
-            src: '/pwa-maskable-512x512.png',
+            src: '/logo/feam_logo.png',
             sizes: '512x512',
             type: 'image/png',
             purpose: 'maskable'

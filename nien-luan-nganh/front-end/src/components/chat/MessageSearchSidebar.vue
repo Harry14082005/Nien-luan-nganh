@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <aside class="search-sidebar">
     <div class="search-sidebar-inner">
       <!-- Header Sidebar -->
@@ -222,7 +222,6 @@ const formatTime = (isoString) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
 
 .search-sidebar {
   width: 340px;

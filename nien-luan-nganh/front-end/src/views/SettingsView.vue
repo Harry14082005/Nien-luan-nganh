@@ -13,6 +13,7 @@ import Modal_BlockedList from '@/components/settings/Modal_BlockedList.vue'
 import Modal_AuthCredentials from '@/components/settings/Modal_AuthCredentials.vue'
 import Modal_PwaInstallGuide from '@/components/settings/Modal_PwaInstallGuide.vue'
 import { usePwaInstall } from '@/composables/usePwaInstall'
+import { useResponsive, useMobileSwipeBack } from '@/composables/useResponsive'
 import { getBlockedUsers } from '@/api/contacts.api'
 import { getImageUrl, updateProfile } from '@/api/user.api'
 import { http } from '@/api/http'
@@ -22,6 +23,12 @@ const authStore = useAuthStore()
 
 // Tab hiện tại: 'profile' (Hồ sơ cá nhân) hoặc 'general' (Tùy chọn chung)
 const activeTab = ref('profile')
+
+const { isMobile } = useResponsive()
+const isGeneralOpen = computed(() => activeTab.value === 'general')
+const settingsSwipe = useMobileSwipeBack(isMobile, isGeneralOpen, () => {
+  activeTab.value = 'profile'
+})
 
 // Modals
 const showBlockedListModal = ref(false)
@@ -181,7 +188,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="app-container">
+  <div
+    class="app-container"
+    :class="{ 'mobile-general-open': isMobile && activeTab === 'general' }"
+  >
     <!-- Cột 1: Navigation Sidebar -->
     <NavigationSidebar current-page="setting" />
 
@@ -306,7 +316,7 @@ async function handleLogout() {
     <!-- Cột 3: Nội dung chính của Cài đặt -->
     <div class="settings-content-view">
       <!-- 1. Giao diện Hồ sơ cá nhân -->
-      <div v-if="activeTab === 'profile'" class="tab-pane">
+      <div v-if="!isMobile ? activeTab === 'profile' : true" class="tab-pane">
         <!-- Header -->
         <div class="content-header">
           <span class="tag-label">HỒ SƠ CÁ NHÂN</span>
@@ -322,8 +332,25 @@ async function handleLogout() {
         </div>
       </div>
 
-      <!-- 2. Giao diện Tùy chọn chung -->
-      <div v-else-if="activeTab === 'general'" class="tab-pane">
+      <!-- 2. Giao diện Tùy chọn chung (Trên Mobile là lớp xếp tầng trượt từ phải, hỗ trợ vuốt trái->phải để đóng) -->
+      <div
+        v-if="activeTab === 'general'"
+        class="tab-pane settings-general-layer"
+        :class="{ 'is-swiping': settingsSwipe.isSwiping.value }"
+        :style="settingsSwipe.detailStyle()"
+        @touchstart.passive="settingsSwipe.onTouchStart"
+        @touchmove.passive="settingsSwipe.onTouchMove"
+        @touchend="settingsSwipe.onTouchEnd"
+      >
+        <!-- Mobile Subview Header -->
+        <div v-if="isMobile" class="mobile-settings-header">
+          <button type="button" class="mobile-back-btn" @click="activeTab = 'profile'">
+            <font-awesome-icon icon="chevron-left" />
+            <span>Hồ sơ</span>
+          </button>
+          <span class="mobile-settings-title">Cài đặt</span>
+        </div>
+
         <!-- Header -->
         <div class="content-header">
           <h2 class="heading-title">CÀI ĐẶT CHUNG</h2>
@@ -528,18 +555,10 @@ async function handleLogout() {
             </div>
           </div>
 
-          <!-- Quick Navigation Actions -->
-          <div class="action-links-group">
-            <!-- Cài đặt ứng dụng PWA -->
-            <div
-              v-if="!isPwaInstalled"
-              class="action-item pwa-install"
-              role="button"
-              tabindex="0"
-              @click="handleInstallPwa"
-              @keydown.enter="handleInstallPwa"
-            >
-              <div class="action-left">
+          <!-- Card 6: Ứng dụng PWA (đồng bộ cấu trúc với các settings-card phía trên) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge blue">
                 <svg
                   width="18"
                   height="18"
@@ -550,34 +569,63 @@ async function handleLogout() {
                   stroke-linecap="round"
                   stroke-linejoin="round"
                 >
-                  <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
-                  <polyline points="7 10 12 15 17 10" />
-                  <line x1="12" y1="15" x2="12" y2="3" />
+                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
                 </svg>
-                <span>Cài đặt ứng dụng Feam (PWA)</span>
               </div>
-              <span class="badge-pwa-install">Cài đặt</span>
+              <div class="card-title-text">
+                <h3>Ứng dụng Feam</h3>
+              </div>
             </div>
 
-            <div v-else class="action-item pwa-installed">
-              <div class="action-left">
-                <svg
-                  width="18"
-                  height="18"
-                  viewBox="0 0 24 24"
-                  fill="none"
-                  stroke="currentColor"
-                  stroke-width="2"
-                  stroke-linecap="round"
-                  stroke-linejoin="round"
-                >
-                  <path d="M22 11.08V12a10 10 0 1 1-5.93-9.14" />
-                  <polyline points="22 4 12 14.01 9 11.01" />
-                </svg>
-                <span>Ứng dụng Feam đã được cài đặt</span>
+            <div class="toggle-list">
+              <div
+                v-if="!isPwaInstalled"
+                class="settings-clickable-row"
+                role="button"
+                tabindex="0"
+                @click="handleInstallPwa"
+                @keydown.enter="handleInstallPwa"
+              >
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Cài đặt ứng dụng Feam (PWA)</span>
+                    <span class="row-desc">Thêm vào màn hình chính để truy cập nhanh hơn</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <svg
+                    class="chevron-icon"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </div>
               </div>
-              <span class="badge-pwa-installed">Đã cài</span>
+
+              <div v-else class="settings-clickable-row" style="cursor: default;">
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Ứng dụng Feam đã được cài đặt</span>
+                    <span class="row-desc">Đang sẵn sàng trên thiết bị của bạn</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <span class="badge-pwa-installed">Đã cài</span>
+                </div>
+              </div>
             </div>
+          </div>
+
+          <!-- Quick Navigation Actions -->
+          <div class="action-links-group">
 
             <!-- Đăng xuất khỏi BlueSpace -->
             <div
@@ -602,7 +650,7 @@ async function handleLogout() {
                   <polyline points="16 17 21 12 16 7" />
                   <line x1="21" y1="12" x2="9" y2="12" />
                 </svg>
-                <span>Đăng xuất khỏi</span>
+                <span>Đăng xuất</span>
               </div>
               <svg
                 width="16"
@@ -646,7 +694,6 @@ async function handleLogout() {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .app-container {
   display: grid;
@@ -841,7 +888,9 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 780px;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
 }
 
 .settings-card {
@@ -1109,6 +1158,68 @@ async function handleLogout() {
   .settings-card :deep(.toggle-row),
   .settings-clickable-row {
     padding: 7px 6px;
+  }
+
+  /* [RESPONSIVE] Lớp xếp tầng cho Cài đặt chung khi mở từ Hồ sơ trên Mobile */
+  .settings-general-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background-color: #f8f9fd;
+    overflow-y: auto;
+    padding: 0 12px calc(var(--nav-height-mobile, 58px) + 16px) 12px;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+    animation: settingsSlideIn 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  .settings-general-layer.is-swiping {
+    transition: none !important;
+  }
+
+  .mobile-settings-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 4px 12px 4px;
+    background-color: #f8f9fd;
+  }
+
+  .mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: #eef2ff;
+    color: #2563eb;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .mobile-settings-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    font-size: 17px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  @keyframes settingsSlideIn {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
   }
 }
 </style>

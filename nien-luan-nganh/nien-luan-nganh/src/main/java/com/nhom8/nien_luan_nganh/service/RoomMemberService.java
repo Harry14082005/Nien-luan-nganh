@@ -546,24 +546,17 @@ public class RoomMemberService {
 
         RoomRole newRole = request.getRole();
 
-        // Không được gỡ quyền Admin của Người tạo nhóm (createdBy)
-        if (room.getCreatedBy() != null
-                && userId.equals(room.getCreatedBy().getUserId())
-                && newRole == RoomRole.MEMBER) {
-            throw new AppException(ErrorCode.INVALID_INPUT);
-        }
-
         // không làm gì nếu không đổi quyền
         if (target.getRoomMemberRole() == newRole) {
             return roomMemberMapper.toRoomMemberResponse(target);
         }
 
-        // admin duy nhất không thể đổi quyền
+        // admin duy nhất không thể tự từ chức hoặc bị gỡ quyền
         if (target.getRoomMemberRole() == RoomRole.ADMIN && newRole == RoomRole.MEMBER) {
             long adminCount = roomMemberRepository.countByRoomMemberId_RoomIdAndRoomMemberRole(roomId, RoomRole.ADMIN);
 
             if (adminCount <= 1) {
-                throw new AppException(ErrorCode.INVALID_INPUT);
+                throw new AppException(ErrorCode.LAST_ADMIN_CANNOT_DEMOTE);
             }
         }
 
@@ -571,12 +564,17 @@ public class RoomMemberService {
         target.setRoomMemberRole(newRole);
         roomMemberRepository.save(target);
 
-        // Phát thông báo hệ thống realtime khi phong hoặc gỡ quyền Quản trị viên
+        // Phát thông báo hệ thống realtime khi phong, gỡ quyền hoặc tự từ chức Quản trị viên
         User actorUser = getUserOrThrow(currentUserId);
         User targetUser = getUserOrThrow(userId);
-        String systemContent = (newRole == RoomRole.ADMIN)
-                ? actorUser.getUsername() + " đã bổ nhiệm " + targetUser.getUsername() + " làm quản trị viên"
-                : actorUser.getUsername() + " đã gỡ quyền quản trị viên của " + targetUser.getUsername();
+        String systemContent;
+        if (newRole == RoomRole.ADMIN) {
+            systemContent = actorUser.getUsername() + " đã bổ nhiệm " + targetUser.getUsername() + " làm quản trị viên";
+        } else if (currentUserId.equals(userId)) {
+            systemContent = actorUser.getUsername() + " đã từ chức quản trị viên";
+        } else {
+            systemContent = actorUser.getUsername() + " đã gỡ quyền quản trị viên của " + targetUser.getUsername();
+        }
         createAndBroadcastSystemMessage(room, actorUser, systemContent);
 
         // Bạn đã được đưa lên làm quản trị viên

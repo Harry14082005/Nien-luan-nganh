@@ -1,7 +1,7 @@
 <script setup>
 import { ref, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
-import { getAllMyReminders } from '@/api/reminder.api'
+import { getAllMyReminders, isReminderEnded } from '@/api/reminder.api'
 import { resolveFileUrl } from '@/api/storage.api'
 
 const router = useRouter()
@@ -12,7 +12,8 @@ const avatarErrorMap = ref({})
 
 onMounted(async () => {
   try {
-    reminders.value = await getAllMyReminders()
+    const list = await getAllMyReminders()
+    reminders.value = (list || []).filter((r) => !isReminderEnded(r))
   } catch (e) {
     error.value = 'Không thể tải lịch hẹn. Vui lòng thử lại.'
     console.error('UpcomingEventList load error:', e)
@@ -91,7 +92,6 @@ function goToChatWithReminder(item) {
         </div>
         <div>
           <h2 class="list-title">Lịch hẹn sắp tới</h2>
-          <p class="list-subtitle">Danh sách các lịch hẹn sắp tới từ tất cả nhóm của bạn </p>
         </div>
       </div>
       <span v-if="!isLoading && !error" class="count-badge">{{ reminders.length }} lịch hẹn</span>
@@ -202,7 +202,6 @@ function goToChatWithReminder(item) {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300..700&display=swap');
 
 .event-list-container {
   font-family: 'Quicksand', sans-serif;

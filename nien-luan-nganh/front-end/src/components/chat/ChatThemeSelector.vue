@@ -1,6 +1,8 @@
 <script setup>
 import { ref, computed } from 'vue'
 import { useChatStore } from '@/stores/chat'
+import { http } from '@/api/http'
+import { resolveFileUrl } from '@/api/storage.api'
 import {
   DEFAULT_THEME,
   GRADIENT_THEMES,
@@ -12,8 +14,14 @@ const props = defineProps({
   roomId: {
     type: [String, Number],
     required: true
+  },
+  compact: {
+    type: Boolean,
+    default: false
   }
 })
+
+const emit = defineEmits(['view-all'])
 
 const chatStore = useChatStore()
 const fileInputRef = ref(null)
@@ -21,6 +29,12 @@ const isExtracting = ref(false)
 
 const currentTheme = computed(() => {
   return chatStore.getRoomTheme(props.roomId)
+})
+
+// Chủ đề gợi ý thứ 3 ở chế độ compact (khác chủ đề đang chọn)
+const alternateTheme = computed(() => {
+  const allPresets = [...GRADIENT_THEMES, ...PRESET_IMAGE_THEMES]
+  return allPresets.find((t) => t.id !== currentTheme.value?.id) || DEFAULT_THEME
 })
 
 const isCustomImageActive = computed(() => {
@@ -47,18 +61,34 @@ const handleFileChange = async (event) => {
 
   isExtracting.value = true
   try {
-    const reader = new FileReader()
-    reader.onload = async (e) => {
-      const dataUrl = e.target.result
-      const customTheme = await extractThemeFromImage(dataUrl, 'Hình nền của bạn')
-      chatStore.setRoomTheme(props.roomId, customTheme)
-      isExtracting.value = false
-    }
-    reader.readAsDataURL(file)
+    // 1. Upload file ảnh lên server qua FileStorageService (giống cơ chế tải file/avatar)
+    const formData = new FormData()
+    formData.append('file', file)
+    const uploadRes = await http.post(`/rooms/${props.roomId}/theme/image`, formData, {
+      headers: { 'Content-Type': 'multipart/form-data' }
+    })
+    const uploadedUrl = uploadRes.data?.data || uploadRes.data?.result || uploadRes.data
+
+    // 2. Đọc ảnh cục bộ để trích xuất bảng màu chủ đạo, sau đó gán URL server (không lưu base64 vào DB)
+    const dataUrl = await new Promise((resolve, reject) => {
+      const reader = new FileReader()
+      reader.onload = (e) => resolve(e.target.result)
+      reader.onerror = reject
+      reader.readAsDataURL(file)
+    })
+
+    const customTheme = await extractThemeFromImage(dataUrl, 'Hình nền tùy chỉnh')
+    customTheme.preview = uploadedUrl
+    customTheme.thumbnail = uploadedUrl
+    customTheme.rawBackgroundImage = uploadedUrl
+    customTheme.backgroundImage = resolveFileUrl(uploadedUrl)
+
+    await chatStore.setRoomTheme(props.roomId, customTheme)
   } catch (err) {
     console.error('Lỗi khi tải ảnh nền:', err)
-    isExtracting.value = false
+    alert('Không thể tải ảnh nền lên máy chủ. Vui lòng thử lại!')
   } finally {
+    isExtracting.value = false
     if (event.target) event.target.value = ''
   }
 }
@@ -69,7 +99,98 @@ const handleResetDefault = () => {
 </script>
 
 <template>
-  <div class="theme-selector-container">
+  <!-- CHẾ ĐỘ THU GỌN (NGOÀI INFOSIDEBAR): CHỈ HIỆN 3 Ô (ĐANG CHỌN, TẢI ẢNH LÊN, 1 CHỦ ĐỀ KHÁC) + XEM TẤT CẢ -->
+  <div v-if="compact" class="theme-selector-container theme-selector-compact">
+    <div class="theme-grid">
+      <!-- 1. Chủ đề đang chọn -->
+      <div class="theme-item-wrapper" :title="currentTheme.name || 'Mặc định'">
+        <div
+          class="theme-card-square is-active"
+          :class="currentTheme.backgroundImage ? 'image-card' : 'gradient-card'"
+          :style="
+            currentTheme.backgroundImage
+              ? { backgroundImage: `url(${currentTheme.backgroundImage})` }
+              : { background: currentTheme.preview || currentTheme.background || '#f8fafc' }
+          "
+        >
+          <div class="active-badge">
+            <font-awesome-icon icon="check" />
+          </div>
+          <div v-if="!currentTheme.backgroundImage" class="mini-bubble-preview">
+            <div
+              class="mini-bubble send"
+              :style="{ background: currentTheme.colors?.sendBubbleBg || '#2563eb' }"
+            ></div>
+            <div
+              class="mini-bubble recv"
+              :style="{ background: currentTheme.colors?.receiveBubbleBg || '#ffffff' }"
+            ></div>
+          </div>
+        </div>
+        <span class="theme-name">{{ currentTheme.name || 'Mặc định' }}</span>
+      </div>
+
+      <!-- 2. Tự thêm (Tải ảnh lên) -->
+      <div class="theme-item-wrapper" @click="handleTriggerUpload">
+        <div
+          class="theme-card-square upload-card"
+          role="button"
+          tabindex="0"
+          title="Tải ảnh từ thiết bị của bạn làm hình nền"
+        >
+          <div class="upload-icon-circle">
+            <font-awesome-icon :icon="isExtracting ? 'spinner' : 'cloud-arrow-up'" :spin="isExtracting" />
+          </div>
+          <span class="upload-label">{{ isExtracting ? 'Đang xử lý...' : 'Tải ảnh' }}</span>
+        </div>
+        <span class="theme-name">Tự thêm</span>
+      </div>
+
+      <!-- 3. Một chủ đề khác -->
+      <div class="theme-item-wrapper" @click="selectTheme(alternateTheme)">
+        <div
+          class="theme-card-square"
+          :class="alternateTheme.backgroundImage ? 'image-card' : 'gradient-card'"
+          :style="
+            alternateTheme.backgroundImage
+              ? { backgroundImage: `url(${alternateTheme.backgroundImage})` }
+              : { background: alternateTheme.preview || alternateTheme.background }
+          "
+        >
+          <div v-if="!alternateTheme.backgroundImage" class="mini-bubble-preview">
+            <div
+              class="mini-bubble send"
+              :style="{ background: alternateTheme.colors?.sendBubbleBg || '#2563eb' }"
+            ></div>
+            <div
+              class="mini-bubble recv"
+              :style="{ background: alternateTheme.colors?.receiveBubbleBg || '#ffffff' }"
+            ></div>
+          </div>
+        </div>
+        <span class="theme-name">{{ alternateTheme.name }}</span>
+      </div>
+    </div>
+
+    <input
+      ref="fileInputRef"
+      type="file"
+      accept="image/png, image/jpeg, image/jpg, image/webp"
+      style="display: none"
+      @change="handleFileChange"
+    />
+
+    <button
+      type="button"
+      class="btn-theme-view-all"
+      @click="emit('view-all')"
+    >
+      Xem tất cả
+    </button>
+  </div>
+
+  <!-- CHẾ ĐỘ ĐẦY ĐỦ (TRONG SUB-VIEW XEM TẤT CẢ) -->
+  <div v-else class="theme-selector-container">
     <!-- 1. TÙY CHỌN ẢNH NỀN TỰ TẢI LÊN -->
     <div class="theme-group">
       <div class="theme-group-header">
@@ -82,7 +203,6 @@ const handleResetDefault = () => {
           @click="handleResetDefault"
         >
           <font-awesome-icon icon="arrow-rotate-left" />
-          <span>Mặc định</span>
         </button>
       </div>
 
@@ -417,5 +537,36 @@ const handleResetDefault = () => {
   inset: 0;
   background: linear-gradient(180deg, rgba(0, 0, 0, 0.05) 0%, rgba(0, 0, 0, 0.3) 100%);
   pointer-events: none;
+}
+.theme-selector-compact {
+  gap: 10px;
+  padding: 8px 14px 12px;
+}
+
+.btn-theme-view-all {
+  width: 100%;
+  padding: 9px 12px;
+  border: none;
+  border-radius: 10px;
+  background-color: #f1f5f9;
+  color: #334155;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-theme-view-all:hover {
+  background-color: #e2e8f0;
+  color: #1e293b;
+}
+
+.btn-reset-theme {
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
+  justify-content: center;
 }
 </style>

@@ -36,6 +36,14 @@ const showEmojiPicker = ref(false); // Trạng thái ẩn/hiện popup Emoji Pic
 const showMoreMenu = ref(false); // [RESPONSIVE] Popup menu dấu + (Tạo lịch hẹn / Bình chọn)
 const isUnblocking = ref(false);
 
+// Ngưỡng tự động chuyển tin nhắn siêu dài thành tệp .md (mặc định > 200 từ)
+const LONG_MESSAGE_WORD_LIMIT = 200;
+const currentWordCount = computed(() => {
+    const trimmed = text.value.trim();
+    return trimmed ? trimmed.split(/\s+/).length : 0;
+});
+const isLongMessage = computed(() => currentWordCount.value > LONG_MESSAGE_WORD_LIMIT);
+
 // Kiểm tra trạng thái bị chặn của phòng DIRECT hiện tại
 const isBlockedByMe = computed(() => {
     return chatStore.activeRoom?.roomType === 'DIRECT' && Boolean(chatStore.activeRoom?.isBlockedByMe);
@@ -356,7 +364,8 @@ const applyMention = (item) => {
     const cursorPos = textareaRef.value?.selectionStart || (mentionStartIndex.value + 1 + mentionQuery.value.length);
     const before = text.value.slice(0, mentionStartIndex.value);
     const after = text.value.slice(cursorPos);
-    const insertText = item.isAll ? '@all ' : `@${item.username} `;
+    // Chèn ký tự zero-width (\u200B) ngay sau @ để phân biệt tag được chọn thật sự từ danh sách với gõ tay
+    const insertText = item.isAll ? '@\u200Ball ' : `@\u200B${item.username} `;
     text.value = before + insertText + after;
 
     if (item.isAll) {
@@ -483,19 +492,34 @@ const handleSend = async () => {
     emit('messageSent');
     showEmojiPicker.value = false;
 
-    // Lọc lại các user được tag còn nằm trong nội dung thực tế
-    const finalMentionAll = content.includes('@all');
+    // Lọc lại các user được tag còn nằm trong nội dung thực tế (có dấu \u200B đánh dấu đã chọn từ popup)
+    const finalMentionAll = content.includes('@\u200Ball');
     const finalMentionedUserIds = mentionedUserIds.value.filter((id) => {
         const u = activeMembers.value.find((m) => String(m.userId) === String(id));
-        return u && content.includes(`@${u.username}`);
+        return u && content.includes(`@\u200B${u.username}`);
     });
 
     // Gửi text trước nếu có (truyền rõ ràng repliedMessageId, danh sách mention)
     if (content) {
-        await chatStore.sendChatMessage(content, repliedMessageId, {
-            mentionedUserIds: finalMentionedUserIds,
-            mentionAll: finalMentionAll,
-        });
+        const wordCount = content.split(/\s+/).length;
+        if (wordCount > LONG_MESSAGE_WORD_LIMIT) {
+            const now = new Date();
+            const dd = String(now.getDate()).padStart(2, '0');
+            const mm = String(now.getMonth() + 1).padStart(2, '0');
+            const yyyy = now.getFullYear();
+            const hh = String(now.getHours()).padStart(2, '0');
+            const min = String(now.getMinutes()).padStart(2, '0');
+            const fileName = `tin-nhan-${dd}-${mm}-${yyyy}_${hh}h${min}.md`;
+            const longTextFile = new File([content], fileName, {
+                type: 'text/markdown;charset=utf-8',
+            });
+            await chatStore.sendFileMessage(roomId, longTextFile, repliedMessageId);
+        } else {
+            await chatStore.sendChatMessage(content, repliedMessageId, {
+                mentionedUserIds: finalMentionedUserIds,
+                mentionAll: finalMentionAll,
+            });
+        }
     }
 
     // Reset state mention
@@ -535,11 +559,11 @@ const handleEsc = () => {
     <!-- Popup Bảng chọn Emoji nổi phía trên ô nhập liệu -->
     <transition name="popover-fade">
       <div v-if="showEmojiPicker" class="emoji-picker-container" @click.stop>
-        <EmojiPicker 
-          :native="true" 
+        <EmojiPicker
+          :native="true"
           :hide-group-names="false"
           :display-recent="true"
-          @select="onSelectEmoji" 
+          @select="onSelectEmoji"
         />
       </div>
     </transition>
@@ -606,10 +630,10 @@ const handleEsc = () => {
             </div>
           </div>
         </div>
-        <button 
-          type="button" 
-          class="reply-banner-close-btn" 
-          title="Hủy trả lời (Esc)" 
+        <button
+          type="button"
+          class="reply-banner-close-btn"
+          title="Hủy trả lời (Esc)"
           @click="chatStore.clearReplyingMessage"
         >
           <font-awesome-icon icon="x" />
@@ -631,7 +655,7 @@ const handleEsc = () => {
           </div>
 
           <span class="pending-tag-name" :title="item.name">{{ item.name }}</span>
-          
+
           <button type="button" class="pending-tag-remove" @click="removeSelectedFile(index)" title="Xóa">
             <font-awesome-icon icon="x" />
           </button>
@@ -642,9 +666,9 @@ const handleEsc = () => {
       <div v-if="isBlockedByMe" class="blocked-bar blocked-by-me">
         <font-awesome-icon icon="ban" class="blocked-icon" />
         <span class="blocked-text">Bạn đã chặn người dùng này. Bỏ chặn để tiếp tục trò chuyện.</span>
-        <button 
-          type="button" 
-          class="btn-unblock-action" 
+        <button
+          type="button"
+          class="btn-unblock-action"
           :disabled="isUnblocking"
           @click="handleUnblock"
         >
@@ -701,62 +725,61 @@ const handleEsc = () => {
           </div>
         </div>
 
-        <font-awesome-icon 
-            class="icon_input" 
-            id="image" 
-            :icon="['fas', 'image']" 
-            @click="openImagePicker" 
+        <font-awesome-icon
+            class="icon_input"
+            id="image"
+            :icon="['fas', 'image']"
+            @click="openImagePicker"
         />
 
-        <font-awesome-icon 
-            class="icon_input" 
+        <font-awesome-icon
+            class="icon_input"
             :class="{ active: showEmojiPicker }"
-            id="faceLaugh" 
-            icon="face-laugh-squint" 
+            id="faceLaugh"
+            icon="face-laugh-squint"
             title="Chọn biểu cảm"
-            @click.stop="toggleEmojiPicker" 
+            @click.stop="toggleEmojiPicker"
         />
-        
-        <textarea 
+
+        <textarea
             ref="textareaRef"
-            v-model="text" 
-            placeholder="Nhập tin nhắn..." 
-            spellcheck="false" 
+            v-model="text"
+            placeholder="Nhập tin nhắn..."
+            spellcheck="false"
             rows="1"
             @input="handleInput"
             @keydown="handleKeydown"
         ></textarea>
-        <font-awesome-icon 
-            id="paperPlane" 
-            icon="paper-plane" 
+        <font-awesome-icon
+            id="paperPlane"
+            icon="paper-plane"
             style="cursor: pointer;"
             @click="handleSend"
         />
       </div>
     </div>
 
-    <input 
+    <input
         id="hiddenImageInput"
-        ref="imageInputRef" 
-        type="file" 
-        accept="image/*,video/*" 
-        multiple 
-        style="display: none;" 
-        @change="handleImageSelected" 
+        ref="imageInputRef"
+        type="file"
+        accept="image/*,video/*"
+        multiple
+        style="display: none;"
+        @change="handleImageSelected"
     />
-    <input 
+    <input
         id="hiddenFileInput"
-        ref="fileInputRef" 
-        type="file" 
-        multiple 
-        style="display: none;" 
-        @change="handleFileSelected" 
+        ref="fileInputRef"
+        type="file"
+        multiple
+        style="display: none;"
+        @change="handleFileSelected"
     />
   </div>
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 .chatInput-wrapper {
   position: relative;
   width: 100%;
@@ -843,7 +866,7 @@ const handleEsc = () => {
   justify-content: center;
   width: 100%;
   box-sizing: border-box;
-  padding: 12px 20px 16px 20px;
+  padding: 10px 20px 10px 20px;
   background-color: var(--chat-input-bar-bg, transparent);
   border-top: 1px solid var(--chat-input-bar-border, rgba(0, 0, 0, 0.06));
   gap: 8px;
@@ -1405,6 +1428,10 @@ const handleEsc = () => {
 
 /* [RESPONSIVE] Fix khung input trên Mobile không bị xổ thanh cuộn dọc & gọn gàng */
 @media (max-width: 767px) {
+  .chatInput {
+    padding: 5px 10px 5px 10px !important;
+  }
+
   .input_row_outer {
     gap: 6px;
   }
@@ -1432,5 +1459,23 @@ const handleEsc = () => {
   .input_area textarea::-webkit-scrollbar {
     display: none;
   }
+}
+
+.long-message-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 12px;
+  border-radius: 8px;
+  background-color: #eff6ff;
+  border-left: 3.5px solid #2563eb;
+  color: #1e3a8a;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.long-msg-icon {
+  color: #2563eb;
+  flex-shrink: 0;
 }
 </style>

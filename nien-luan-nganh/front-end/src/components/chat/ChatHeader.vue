@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { computed } from 'vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { resolveFileUrl } from '@/api/storage.api'
@@ -98,7 +98,6 @@ const getInitials = (name) => {
 
 </template>
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 .header-avatar-box {
     display: flex;
     align-items: center;
@@ -192,7 +191,7 @@ const getInitials = (name) => {
     box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
 }
 
-/* [RESPONSIVE] Nút quay lại & chống tràn chữ header trên Mobile */
+/* [RESPONSIVE] Nút quay lại đồng bộ 100% với .header-icon-btn & cộng hưởng theo Theme */
 .mobile-back-btn {
     display: inline-flex;
     align-items: center;
@@ -200,13 +199,23 @@ const getInitials = (name) => {
     width: 36px;
     height: 36px;
     margin-right: 8px;
-    border: none;
-    border-radius: 10px;
-    background: #f1f5f9;
-    color: #1e293b;
-    font-size: 16px;
+    border-radius: 50%;
+    color: var(--chat-header-icon-color, #475569);
+    background-color: var(--chat-header-icon-bg, rgba(0, 0, 0, 0.05));
+    border: 1px solid var(--chat-header-icon-border, rgba(0, 0, 0, 0.06));
+    font-size: 15px;
     cursor: pointer;
     flex-shrink: 0;
+    box-sizing: border-box;
+    transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+.mobile-back-btn:hover,
+.mobile-back-btn:active {
+    color: var(--chat-theme-accent, #4b7bec) !important;
+    background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+    border-color: var(--chat-theme-accent, #4b7bec) !important;
+    box-shadow: 0 2px 8px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.2));
 }
 
 @media (max-width: 767px) {

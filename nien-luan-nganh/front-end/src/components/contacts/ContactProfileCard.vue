@@ -132,7 +132,7 @@ function onBlock() {
 
         <!-- Bio Quote -->
         <p class="user-bio">
-          {{ contact.bio || 'Những cuộc trò chuyện ý nghĩa luôn bắt đầu bằng một lời chào.' }}
+          {{ contact.bio || '' }}
         </p>
 
         <!-- Divider line -->
@@ -197,7 +197,6 @@ function onBlock() {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .profile-card {
   font-family: 'Quicksand', sans-serif;
@@ -574,5 +573,28 @@ function onBlock() {
 
 .btn-icon {
   flex-shrink: 0;
+}
+
+@media (max-width: 767px) {
+  .profile-card {
+    border-radius: 16px;
+  }
+
+  .banner {
+    height: 92px;
+  }
+
+  .card-content {
+    padding: 0 16px 16px;
+  }
+
+  .avatar-container {
+    margin-top: -40px;
+    margin-bottom: 10px;
+  }
+
+  .card-divider {
+    margin: 12px 0;
+  }
 }
 </style>

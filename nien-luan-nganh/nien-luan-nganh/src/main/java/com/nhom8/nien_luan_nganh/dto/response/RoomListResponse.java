@@ -51,4 +51,7 @@ public class RoomListResponse {
 
     // Trạng thái tắt thông báo riêng của thành viên trong phòng này
     private boolean isMuted;
+
+    // Chủ đề phòng chat (preset ID hoặc JSON hình nền tùy chỉnh lưu trong DB)
+    private String theme;
 }

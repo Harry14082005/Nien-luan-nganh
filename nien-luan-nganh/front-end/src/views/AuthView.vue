@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 /**
  * [RESPONSIVE] Component AuthView hợp nhất Đăng nhập & Đăng ký thành 1 form 2 trạng thái
  * - Giữ nguyên kích thước ngang (.auth-card) và logo feam. cố định góc trên bên trái (Tablet & Mobile)
@@ -384,7 +384,6 @@ function onAfterEnter() {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .auth-page {
   display: grid;

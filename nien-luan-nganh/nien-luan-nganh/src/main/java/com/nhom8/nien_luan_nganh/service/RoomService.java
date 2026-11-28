@@ -38,6 +38,7 @@ import org.springframework.data.domain.Pageable;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.time.LocalDateTime;
 import java.util.*;
@@ -247,6 +248,7 @@ public class RoomService {
                 item.setLastReadMessageId(myMember.getLastReadMessageId());
                 item.setMuted(Boolean.TRUE.equals(myMember.getIsMuted()));
             }
+            item.setTheme(room.getTheme() != null ? room.getTheme() : "default");
 
             // Gán tổng số hoạt động chưa đọc (tin nhắn + bình chọn + lịch hẹn mới)
             long unreadCount = unreadCountByRoomId.getOrDefault(roomId, 0L);
@@ -302,7 +304,7 @@ public class RoomService {
             LocalDateTime activityAt) {
         LocalDateTime timestamp = (activityAt != null) ? activityAt : LocalDateTime.now();
         room.setLastMessageId(activityId);
-        room.setLastMessageContent(previewContent);
+        room.setLastMessageContent(truncatePreview(previewContent));
         if (sender != null) {
             room.setLastMessageSenderId(sender.getUserId());
             room.setLastMessageSenderName(sender.getUsername());
@@ -320,9 +322,16 @@ public class RoomService {
     @Transactional
     public void updateLastActivityContentIfMatch(Room room, UUID activityId, String newPreviewContent) {
         if (room != null && activityId != null && activityId.equals(room.getLastMessageId())) {
-            room.setLastMessageContent(newPreviewContent);
+            room.setLastMessageContent(truncatePreview(newPreviewContent));
             roomRepository.save(room);
         }
+    }
+
+    private String truncatePreview(String content) {
+        if (content == null)
+            return null;
+        String trimmed = content.trim();
+        return trimmed.length() > 200 ? trimmed.substring(0, 197) + "..." : trimmed;
     }
 
     private RoomMember ensureActiveMember(UUID currentUserId, UUID roomId) {
@@ -695,5 +704,95 @@ public class RoomService {
         member.setIsMuted(muted);
         roomMemberRepository.save(member);
         return muted;
+    }
+
+    /**
+     * Upload ảnh nền tùy chỉnh cho chủ đề phòng chat (lưu qua FileStorageService
+     * giống avatar/file)
+     */
+    @Transactional
+    public String uploadRoomThemeImage(UUID roomId, UUID currentUserId, MultipartFile file) {
+        roomMemberRepository
+                .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(currentUserId, roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_ROOM_MEMBER));
+        return fileStorageService.saveRoomThemeImage(file, roomId);
+    }
+
+    /**
+     * Cập nhật chủ đề phòng chat (lưu DB vào rooms.theme),
+     * tạo tin nhắn hệ thống "{username} đã thay đổi chủ đề..." và broadcast
+     * realtime tới cả phòng.
+     */
+    @Transactional
+    public String updateRoomTheme(UUID roomId, UUID currentUserId, String theme, String themeName) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.ROOM_NOT_FOUND));
+        RoomMember member = roomMemberRepository
+                .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(currentUserId, roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_ROOM_MEMBER));
+
+        User currentUser = member.getUser();
+        String oldTheme = room.getTheme();
+        String themeValue = (theme != null && !theme.isBlank()) ? theme.trim() : "default";
+
+        // Xóa file ảnh nền tùy chỉnh cũ trong uploads/messages/<roomId>/themes/ nếu đổi
+        // sang chủ đề hoặc ảnh mới
+        if (oldTheme != null && oldTheme.contains("messages/") && oldTheme.contains("/themes/")) {
+            java.util.regex.Matcher matcher = java.util.regex.Pattern
+                    .compile("messages/[a-zA-Z0-9-]+/themes/[^\"\\\\\\s,}]+")
+                    .matcher(oldTheme);
+            if (matcher.find()) {
+                String oldStorageKey = matcher.group();
+                if (!themeValue.contains(oldStorageKey)) {
+                    fileStorageService.deleteFile(oldStorageKey);
+                }
+            }
+        }
+
+        room.setTheme(themeValue);
+        roomRepository.save(room);
+
+        // 1. Tạo tin nhắn hệ thống thông báo thay đổi chủ đề
+        String actorName = (currentUser != null && currentUser.getUsername() != null)
+                ? currentUser.getUsername()
+                : "Thành viên";
+        String systemContent;
+        if ("default".equals(themeValue)) {
+            systemContent = actorName + " đã khôi phục chủ đề mặc định";
+        } else if (themeName != null && !themeName.isBlank()) {
+            systemContent = actorName + " đã đổi chủ đề thành " + themeName.trim();
+        } else {
+            systemContent = actorName + " đã đổi chủ đề cuộc trò chuyện";
+        }
+
+        Message systemMessage = Message.builder()
+                .room(room)
+                .sender(currentUser)
+                .messageType(MessageType.SYSTEM)
+                .content(systemContent)
+                .isEdited(false)
+                .isRevoked(false)
+                .isPinned(false)
+                .createdAt(LocalDateTime.now())
+                .build();
+        Message savedSystemMessage = messageRepository.save(systemMessage);
+
+        updateLastActivity(room, savedSystemMessage.getMessageId(), systemContent, currentUser,
+                savedSystemMessage.getCreatedAt());
+
+        // 2. Broadcast tin nhắn hệ thống realtime tới phòng
+        eventPublisher.publishEvent(
+                new BroadcastEvent("/topic/room." + roomId,
+                        messageMapper.toMessageResponse(savedSystemMessage)));
+
+        // 3. Broadcast sự kiện đồng bộ chủ đề realtime tới toàn bộ thành viên trong
+        // phòng
+        Map<String, Object> themeEvent = new HashMap<>();
+        themeEvent.put("type", "ROOM_THEME_UPDATED");
+        themeEvent.put("roomId", roomId.toString());
+        themeEvent.put("theme", themeValue);
+        eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, themeEvent));
+
+        return themeValue;
     }
 }

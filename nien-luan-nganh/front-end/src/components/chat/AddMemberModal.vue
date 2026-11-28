@@ -63,8 +63,26 @@ const loadInviteLink = async () => {
 
 const handleCopyInviteLink = async () => {
   if (!fullInviteUrl.value) return
+  const text = fullInviteUrl.value
   try {
-    await navigator.clipboard.writeText(fullInviteUrl.value)
+    if (navigator?.clipboard?.writeText && window.isSecureContext) {
+      await navigator.clipboard.writeText(text)
+    } else {
+      // Fallback cho điện thoại chạy HTTP nội bộ (LAN) nơi navigator.clipboard bị vô hiệu hóa
+      const textarea = document.createElement('textarea')
+      textarea.value = text
+      textarea.setAttribute('readonly', '')
+      textarea.style.position = 'fixed'
+      textarea.style.top = '-9999px'
+      textarea.style.left = '-9999px'
+      document.body.appendChild(textarea)
+      textarea.focus()
+      textarea.select()
+      textarea.setSelectionRange(0, text.length)
+      const ok = document.execCommand('copy')
+      document.body.removeChild(textarea)
+      if (!ok) throw new Error('execCommand copy failed')
+    }
     copySuccess.value = true
     setTimeout(() => {
       copySuccess.value = false

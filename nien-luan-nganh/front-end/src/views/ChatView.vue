@@ -1818,6 +1818,11 @@ const handleNavigateFromQuery = async (query) => {
 
   if (!targetRoomId) return false
 
+  // [RESPONSIVE] Mở sẵn khung chat trên Mobile khi nhảy từ thông báo / poll / lịch hẹn
+  if (isMobile.value) {
+    isMobileChatOpen.value = true
+  }
+
   // 1. Chuyển sang đúng phòng chat nếu chưa ở phòng đó
   if (String(chatStore.activeRoomId) !== targetRoomId) {
     await chatStore.selectRoom(targetRoomId)
@@ -2107,7 +2112,7 @@ watch(
             >
               <div class="system-message-badge chat-event-pill">
                 <font-awesome-icon
-                  v-if="!isGroupChangeSystemMessage(msg)"
+                  v-if="!isGroupChangeSystemMessage(msg) && !String(msg?.content || '').toLowerCase().includes('chủ đề')"
                   :icon="getSystemMessageIcon(msg)"
                   class="event-pin-icon"
                 />
@@ -2725,7 +2730,17 @@ watch(
   border-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.3)) !important;
 }
 
-/* Nút bấm trên thanh ghim */
+/* Nút bấm & badge số ghim trên thanh ghim */
+.chat-main-area.has-custom-theme :deep(.pin-extra-circle) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.16)) !important;
+  border-color: var(--chat-theme-accent, #93c5fd) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-extra-circle:hover) {
+  color: #ffffff !important;
+  background-color: var(--chat-theme-accent, #2563eb) !important;
+  border-color: var(--chat-theme-accent, #2563eb) !important;
+}
 .chat-main-area.has-custom-theme :deep(.pin-action-btn--active) {
   background-color: var(--chat-theme-accent, #2563eb) !important;
   border-color: var(--chat-theme-accent, #2563eb) !important;
@@ -2745,7 +2760,7 @@ watch(
 
 /* Dropdown danh sách tin nhắn đã ghim */
 .chat-main-area :deep(.pinned-dropdown) {
-  z-index: 100 !important;
+  z-index: 25 !important;
 }
 .chat-main-area.has-custom-theme :deep(.pinned-dropdown) {
   border-color: var(--chat-header-border, #dbe4f3) !important;
@@ -2914,6 +2929,31 @@ watch(
 .chat-main-area.is-dark-theme :deep(.message-actions) {
   background: rgba(30, 41, 59, 0.88) !important;
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Mobile: nút dịch hình tròn bằng chiều cao tin nhắn 1 dòng, nền mờ nhẹ hòa vào theme */
+@media (max-width: 767px) {
+  .chat-main-area.has-custom-theme :deep(.message-actions) {
+    background: rgba(255, 255, 255, 0.42) !important;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 0 !important;
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 50% !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  .chat-main-area.is-dark-theme :deep(.message-actions) {
+    background: rgba(15, 23, 42, 0.42) !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22) !important;
+  }
+
+  .system-message-badge.chat-event-pill {
+    font-size: 11px !important;
+    padding: 4px 10px !important;
+    line-height: 1.35 !important;
+  }
 }
 
 /* Icon khi chưa hover: có màu tương phản rõ ràng (#475569 trên nền sáng, #cbd5e1 trên nền tối) */
@@ -3093,15 +3133,23 @@ watch(
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 40;
+    z-index: 150 !important;
     box-shadow: -4px 0 20px rgba(15, 23, 42, 0.14);
   }
 }
 
-/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ thanh danh sách phòng bên trái */
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ thanh danh sách phòng bên trái & mở full FilePreviewSidebar */
 @media (max-width: 1024px) {
   .app-container {
     grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+
+  .chat-view :deep(.file-preview-sidebar) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    z-index: 200 !important;
   }
 }
 
@@ -3187,13 +3235,13 @@ watch(
     touch-action: pan-y;
   }
 
-  /* [RESPONSIVE] Lớp 3 (z-index: 15): ChatInfoSidebar xếp tầng thống nhất với ChatView */
+  /* [RESPONSIVE] Lớp 3 (z-index: 150): ChatInfoSidebar nằm trên toàn bộ thành phần khung chat (kể cả ghim & nút cuộn) */
   .chat-view :deep(.chat-info-sidebar),
   .chat-view :deep(.search-sidebar),
   .chat-view :deep(.file-preview-sidebar) {
     position: absolute;
     inset: 0;
-    z-index: 15;
+    z-index: 150 !important;
     width: 100% !important;
     max-width: 100% !important;
     box-shadow: -8px 0 28px rgba(15, 23, 42, 0.2);

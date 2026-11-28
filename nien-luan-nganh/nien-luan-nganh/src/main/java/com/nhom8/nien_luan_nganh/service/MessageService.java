@@ -441,7 +441,11 @@ public class MessageService {
             throw new AppException(ErrorCode.CANNOT_REVOKE_MESSAGE);
         }
 
-        // 8. Đánh dấu thu hồi (xoá mềm) và xóa triệt để nội dung trong CSDL
+        // 8. Xóa file vật lý trên ổ đĩa nếu là tin nhắn Ảnh/File, rồi đánh dấu thu hồi & xóa nội dung trong CSDL
+        if ((message.getMessageType() == MessageType.IMAGE || message.getMessageType() == MessageType.FILE)
+                && message.getContent() != null && !message.getContent().isBlank()) {
+            fileStorageService.deleteFile(message.getContent());
+        }
         message.setIsRevoked(true);
         message.setRevokedAt(LocalDateTime.now());
         message.setContent(null); // Gỡ nội dung gốc ra khỏi database để bảo mật thông tin

@@ -7,11 +7,12 @@ const router = useRouter()
 const polls = ref([])
 const isLoading = ref(true)
 const error = ref(null)
-const currentFilter = ref('ALL') // 'ALL' | 'ACTIVE' | 'CLOSED'
+const currentFilter = ref('ACTIVE') // Chỉ hiển thị các bình chọn đang mở (active)
 
 onMounted(async () => {
   try {
-    polls.value = await getAllMyPolls()
+    const list = await getAllMyPolls({ openOnly: true })
+    polls.value = (list || []).filter((p) => p.isActive === true)
   } catch (e) {
     error.value = 'Không thể tải danh sách bình chọn. Vui lòng thử lại sau.'
     console.error('PollList load error:', e)
@@ -21,13 +22,7 @@ onMounted(async () => {
 })
 
 const filteredPolls = computed(() => {
-  if (currentFilter.value === 'ACTIVE') {
-    return polls.value.filter((p) => p.isActive === true)
-  }
-  if (currentFilter.value === 'CLOSED') {
-    return polls.value.filter((p) => p.isActive === false)
-  }
-  return polls.value
+  return polls.value.filter((p) => p.isActive === true)
 })
 
 function formatDateTime(isoString) {
@@ -89,38 +84,12 @@ function goToChatWithPoll(poll) {
         </div>
         <div>
           <h2 class="list-title">Bình chọn trong các nhóm</h2>
-          <p class="list-subtitle">Tổng hợp tất cả các cuộc bình chọn từ các nhóm chat của bạn</p>
         </div>
       </div>
 
       <!-- Filters & Count -->
       <div class="header-actions">
-        <div class="filter-pills">
-          <button
-            type="button"
-            class="filter-pill"
-            :class="{ active: currentFilter === 'ALL' }"
-            @click="currentFilter = 'ALL'"
-          >
-            Tất cả ({{ polls.length }})
-          </button>
-          <button
-            type="button"
-            class="filter-pill"
-            :class="{ active: currentFilter === 'ACTIVE' }"
-            @click="currentFilter = 'ACTIVE'"
-          >
-            Đang mở ({{ polls.filter((p) => p.isActive).length }})
-          </button>
-          <button
-            type="button"
-            class="filter-pill"
-            :class="{ active: currentFilter === 'CLOSED' }"
-            @click="currentFilter = 'CLOSED'"
-          >
-            Đã đóng ({{ polls.filter((p) => !p.isActive).length }})
-          </button>
-        </div>
+        <span class="filter-pill active">{{ filteredPolls.length }} đang mở</span>
       </div>
     </div>
 
@@ -276,7 +245,6 @@ function goToChatWithPoll(poll) {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@300..700&display=swap');
 
 .poll-list-container {
   font-family: 'Quicksand', sans-serif;

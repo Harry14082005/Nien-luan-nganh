@@ -4,6 +4,12 @@ import animeLandscape from './customPresetThemes/animeLandscape'
 import cozyCoffee from './customPresetThemes/cozyCoffee'
 import giuamotvannguoi from './customPresetThemes/giuamotvannguoi'
 import pokemon_forest from './customPresetThemes/pokemon_forest'
+import monetWaterLilies from './customPresetThemes/monetWaterLilies'
+import levitanGoldenAutumn from './customPresetThemes/levitanGoldenAutumn'
+import vanGoghStarryNight from './customPresetThemes/vanGoghStarryNight'
+import hasuiKawase from './customPresetThemes/hasuiKawase'
+import hoaSenMuon from './customPresetThemes/hoaSenMuon'
+import hopperSundayMorning from './customPresetThemes/hopperSundayMorning'
 /**
  * 1. THEME MẶC ĐỊNH CỦA HỆ THỐNG
  */
@@ -244,7 +250,13 @@ export const PRESET_IMAGE_THEMES = [
   animeLandscape,
   cozyCoffee,
   giuamotvannguoi,
-  pokemon_forest
+  pokemon_forest,
+  monetWaterLilies,
+  levitanGoldenAutumn,
+  vanGoghStarryNight,
+  hasuiKawase,
+  hoaSenMuon,
+  hopperSundayMorning
 ]
 
 /**

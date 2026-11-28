@@ -22,6 +22,8 @@ import { initGlobalWebSocket } from '@/services/websocket'
 // [RESPONSIVE] Theo dõi breakpoint & vuốt xếp tầng quay lại trên Mobile
 import { useResponsive, useMobileSwipeBack } from '@/composables/useResponsive'
 
+const router = useRouter()
+const route = useRoute()
 const chatStore = useChatStore()
 const { isMobile } = useResponsive()
 const isMobileDetailOpen = ref(false)
@@ -29,12 +31,11 @@ const contactSwipe = useMobileSwipeBack(isMobile, isMobileDetailOpen, () => {
   isMobileDetailOpen.value = false
 })
 const startingChat = ref(false) // chặn bấm liên tục tạo phòng 2 lần
-const router = useRouter()
-const route = useRoute()
 
 import NavigationSidebar from '@/components/common/NavigationSidebar.vue'
 import ContactList from '@/components/contacts/ContactList.vue'
 import ContactProfileCard from '@/components/contacts/ContactProfileCard.vue'
+import ProfileInfoCard from '@/components/common/ProfileInfoCard.vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { resolveFileUrl } from '@/api/storage.api'
 
@@ -116,11 +117,15 @@ async function loadData() {
               id: u.userId,
               friendshipId: rel?.friendshipId || null,
               name: u.username,
+              username: u.username,
               role: u.email || u.phoneNumber || 'Người dùng',
               avatar: resolveFileUrl(u.avatarUrl || ''),
               online: false,
               statusText: 'Ngoại tuyến',
               bio: u.description || '',
+              description: u.description || '',
+              gender: u.gender || '',
+              preferredLanguage: u.preferredLanguage || '',
               isFriend: rel?.status === 'ACCEPTED',
               isPending: rel?.status === 'PENDING',
               isBlocked: rel?.status === 'BLOCKED' && rel?.direction === 'OUTGOING'
@@ -336,18 +341,20 @@ async function handleMessageContact(contact) {
         <p v-if="loading" class="state-msg">Đang tải danh bạ...</p>
         <p v-if="errorMsg" class="state-msg state-error">{{ errorMsg }}</p>
 
-        <!-- Contact Profile Card -->
+        <!-- Contact Profile Card & Thông tin cá nhân -->
         <div class="card-display-area">
-          <ContactProfileCard
-            v-if="selectedContact"
-            :contact="selectedContact"
-            @message="handleMessageContact"
-            @add-friend="handleAddFriend"
-            @cancel-friend-request="handleCancelFriendRequest"
-            @unblock="handleUnblock"
-            @block="handleBlock"
-            @remove="handleRemoveContact"
-          />
+          <template v-if="selectedContact">
+            <ContactProfileCard
+              :contact="selectedContact"
+              @message="handleMessageContact"
+              @add-friend="handleAddFriend"
+              @cancel-friend-request="handleCancelFriendRequest"
+              @unblock="handleUnblock"
+              @block="handleBlock"
+              @remove="handleRemoveContact"
+            />
+            <ProfileInfoCard :user="selectedContact" />
+          </template>
           <p v-else-if="!loading && !errorMsg" class="state-msg">
             Bạn chưa có liên hệ nào. Bấm dấu + để thêm bạn bè.
           </p>
@@ -358,7 +365,6 @@ async function handleMessageContact(contact) {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .app-container {
   display: grid;
@@ -430,7 +436,9 @@ async function handleMessageContact(contact) {
 
 .card-display-area {
   display: flex;
-  justify-content: center;
+  flex-direction: column;
+  align-items: center;
+  gap: 16px;
   margin-top: 20px;
 }
 
@@ -489,6 +497,7 @@ async function handleMessageContact(contact) {
   .contacts-view {
     position: absolute;
     inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    height: auto;
     z-index: 5;
     border-left: none;
     transform: translateX(100%);
@@ -509,12 +518,17 @@ async function handleMessageContact(contact) {
 
   .contacts-topbar {
     justify-content: space-between;
-    padding: 0 16px;
-    height: 58px;
+    padding: 0 12px;
+    height: 52px;
   }
 
   .contacts-body {
-    padding: 16px;
+    padding: 10px 12px 16px;
+  }
+
+  .card-display-area {
+    margin-top: 0;
+    gap: 10px;
   }
 }
 </style>

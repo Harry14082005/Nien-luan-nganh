@@ -52,10 +52,11 @@ function navigateTo(page, targetPath) {
 
 <template>
   <div class="sidebar">
-    <font-awesome-icon
+    <img
+      src="/logo/feam_logo.png"
+      alt="Feam"
       class="logo"
-      icon="comment"
-      title="bluespace"
+      title="Feam"
       @click="navigateTo('message', '/chat')"
     />
 
@@ -157,7 +158,6 @@ function navigateTo(page, targetPath) {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .sidebar {
   display: flex;
@@ -177,20 +177,19 @@ function navigateTo(page, targetPath) {
 }
 
 .logo {
-  font-size: 20px;
-  color: white;
-  padding: 12px;
-  background-color: #2f5fd0;
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
   border-radius: 1rem;
   cursor: pointer;
   outline: none;
   transition:
     transform 0.15s ease,
-    background-color 0.15s ease;
+    opacity 0.15s ease;
 }
 
 .logo:hover {
-  background-color: #254eb2;
+  opacity: 0.92;
   transform: scale(1.05);
 }
 

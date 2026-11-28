@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <header class="admin-topbar">
     <div class="topbar-inner">
       <!-- Left: Logo bluespace + Admin Badge -->
@@ -169,7 +169,6 @@ async function handleLogout() {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap');
 
 .admin-topbar {
   background-color: #ffffff;

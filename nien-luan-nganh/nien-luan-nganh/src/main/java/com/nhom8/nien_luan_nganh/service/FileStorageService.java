@@ -21,8 +21,9 @@ import java.util.UUID;
 @Slf4j
 public class FileStorageService {
     private final FileStorageConfig config;
-    //lưu avatar
-    public String saveAvatar(MultipartFile file){
+
+    // lưu avatar
+    public String saveAvatar(MultipartFile file) {
         String fileName = UUID.randomUUID() + getExtension(file);
 
         Path dir = getBaseDir().resolve("avatars");
@@ -32,8 +33,8 @@ public class FileStorageService {
         // trả về "avatars/gì đó....jpg"
     }
 
-    //lưu ảnh tin nhắn
-    public String saveMessageImage(MultipartFile file, UUID roomId, UUID messageId){
+    // lưu ảnh tin nhắn
+    public String saveMessageImage(MultipartFile file, UUID roomId, UUID messageId) {
         String fileName = UUID.randomUUID() + getExtension(file);
         Path dir = getBaseDir().resolve("messages")
                 .resolve(roomId.toString())
@@ -41,8 +42,18 @@ public class FileStorageService {
         return save(file, dir, fileName, "messages/" + roomId + "/" + messageId + "/" + fileName);
     }
 
-    //lưu file tin nhắn (giữ lại tên tệp gốc để hiển thị chính xác)
-    public String saveMessageFile(MultipartFile file, UUID roomId, UUID messageId){
+    // lưu ảnh nền chủ đề (theme) của phòng chat vào
+    // messages/<roomId>/themes/<uuid>.ext
+    public String saveRoomThemeImage(MultipartFile file, UUID roomId) {
+        String fileName = UUID.randomUUID() + getExtension(file);
+        Path dir = getBaseDir().resolve("messages")
+                .resolve(roomId.toString())
+                .resolve("themes");
+        return save(file, dir, fileName, "messages/" + roomId + "/themes/" + fileName);
+    }
+
+    // lưu file tin nhắn (giữ lại tên tệp gốc để hiển thị chính xác)
+    public String saveMessageFile(MultipartFile file, UUID roomId, UUID messageId) {
         String originalName = file.getOriginalFilename();
         if (originalName == null || originalName.isBlank()) {
             originalName = UUID.randomUUID() + getExtension(file);
@@ -61,67 +72,67 @@ public class FileStorageService {
         return save(file, dir, originalName, "messages/" + roomId + "/" + messageId + "/" + originalName);
     }
 
-    //đọc file trả về user
-    public Resource loadFile(String storageKey){
-        try{
+    // đọc file trả về user
+    public Resource loadFile(String storageKey) {
+        try {
             Path filePath = getBaseDir().resolve(storageKey).normalize();
 
-            //không cho truy cập file ngoài thư mục upload
-            if(!filePath.startsWith(getBaseDir())){
-                throw  new AppException(ErrorCode.UNAUTHORIZED);
+            // không cho truy cập file ngoài thư mục upload
+            if (!filePath.startsWith(getBaseDir())) {
+                throw new AppException(ErrorCode.UNAUTHORIZED);
             }
 
             Resource resource = new UrlResource(filePath.toUri());
-            if(!resource.exists() || !resource.isReadable()){
+            if (!resource.exists() || !resource.isReadable()) {
                 throw new AppException(ErrorCode.INVALID_INPUT);
             }
             return resource;
-        } catch (Exception e){
+        } catch (Exception e) {
             throw new AppException(ErrorCode.INVALID_INPUT);
         }
     }
 
-    //xoá file (dổi avatar với thu hồi tin nhắn
-    public void deleteFile(String storageKey){
-        if(storageKey == null || storageKey.isBlank()){
+    // xoá file (dổi avatar với thu hồi tin nhắn
+    public void deleteFile(String storageKey) {
+        if (storageKey == null || storageKey.isBlank()) {
             return;
         }
-        try{
+        try {
             Path filePath = getBaseDir().resolve(storageKey).normalize();
-            //không cho truy cập file ngoài thư mục upload
-            if(!filePath.startsWith(getBaseDir())){
-                throw  new AppException(ErrorCode.UNAUTHORIZED);
+            // không cho truy cập file ngoài thư mục upload
+            if (!filePath.startsWith(getBaseDir())) {
+                throw new AppException(ErrorCode.UNAUTHORIZED);
             }
             Files.deleteIfExists(filePath);
             log.info("Deleted file: {}", storageKey);
-        }catch (Exception e){
+        } catch (Exception e) {
             log.warn("Cannot delete file {}: {}", storageKey, e.getMessage());
         }
     }
 
-    private String save(MultipartFile file, Path dir, String fileName, String storageKey){
-        try{
+    private String save(MultipartFile file, Path dir, String fileName, String storageKey) {
+        try {
             Files.createDirectories(dir);
             Files.copy(
                     file.getInputStream(),
-                    dir.resolve(fileName), //ghép tên thư mục + tên file -> đường dẫn để lưu trên máy
-                    StandardCopyOption.REPLACE_EXISTING); //xử lý ghi đè nếu trùng mà hiếm khi
+                    dir.resolve(fileName), // ghép tên thư mục + tên file -> đường dẫn để lưu trên máy
+                    StandardCopyOption.REPLACE_EXISTING); // xử lý ghi đè nếu trùng mà hiếm khi
             log.info("Saved: {}", storageKey);
             return storageKey;
-        } catch (Exception e){
+        } catch (Exception e) {
             log.error("Save fail: {}", e.getMessage());
             throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
         }
     }
 
-    //lấy đường dẫn cơ sở /uploads
+    // lấy đường dẫn cơ sở /uploads
     private Path getBaseDir(){
         return Paths.get(config.getLocation()) // "uploads"
                 .toAbsolutePath() // ../uploads
                 .normalize(); // loại bỏ dấu . hoặc .. trong đường dẫn
     }
 
-    //lấy phần mở rộng
+    // lấy phần mở rộng
     private String getExtension(MultipartFile file){
         String original = file.getOriginalFilename();
         if(original != null && original.contains(".")){

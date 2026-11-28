@@ -88,6 +88,9 @@ onMounted(() => {
   document.addEventListener('click', handleDocClick)
 })
 
+const MIN_CHAT_VIEW_WIDTH = 440
+const getLeftColumnsWidth = () => (window.innerWidth <= 1024 ? 338 : 450)
+
 const toggleFullscreen = () => {
   isFullscreen.value = !isFullscreen.value
 }
@@ -99,15 +102,6 @@ const startResize = (e) => {
   document.body.style.userSelect = 'none'
   document.body.style.cursor = 'col-resize'
 
-  const onMouseMove = (moveEvent) => {
-    const newWidth = window.innerWidth - moveEvent.clientX
-    const minWidth = 380
-    const maxWidth = Math.min(window.innerWidth * 0.85, 1200)
-    if (newWidth >= minWidth && newWidth <= maxWidth) {
-      sidebarWidth.value = Math.round(newWidth)
-    }
-  }
-
   const onMouseUp = () => {
     isResizing.value = false
     document.body.style.userSelect = ''
@@ -115,6 +109,14 @@ const startResize = (e) => {
     window.removeEventListener('mousemove', onMouseMove)
     window.removeEventListener('mouseup', onMouseUp)
     localStorage.setItem('filePreviewSidebarWidth', String(sidebarWidth.value))
+  }
+
+  const onMouseMove = (moveEvent) => {
+    const newWidth = window.innerWidth - moveEvent.clientX
+    const minWidth = 420
+    // Giới hạn độ rộng tối đa sao cho khung chat vẫn giữ ít nhất 440px để hiển thị tin nhắn + thanh tiện ích
+    const maxWidth = Math.max(minWidth, window.innerWidth - getLeftColumnsWidth() - MIN_CHAT_VIEW_WIDTH)
+    sidebarWidth.value = Math.round(Math.min(Math.max(newWidth, minWidth), maxWidth))
   }
 
   window.addEventListener('mousemove', onMouseMove)
@@ -1107,9 +1109,9 @@ const handleResendFile = async () => {
 }
 
 .file-icon-badge {
-  width: 38px;
-  height: 38px;
-  border-radius: 10px;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1802,7 +1804,7 @@ const handleResendFile = async () => {
   color: #475569;
   user-select: none;
   text-align: right;
-  min-width: 44px;
+  min-width: 30px;
   border-right: 1px solid #1e293b;
 }
 
@@ -1908,7 +1910,7 @@ const handleResendFile = async () => {
    FOOTER CHẾ ĐỘ SỬA: THANH GỬI LẠI PHONG CÁCH CHATINPUT
    ============================================================================= */
 .preview-sidebar-footer {
-  padding: 10px 16px;
+  padding: 11px 16px;
   border-top: 1px solid #e2e8f0;
   background: #ffffff;
   flex-shrink: 0;
@@ -2054,9 +2056,31 @@ const handleResendFile = async () => {
   font-weight: 600;
 }
 
-/* [RESPONSIVE] Mobile (<= 767px): đồng bộ header 60px & tách tên file xuống thanh nhỏ gọn bên dưới */
+/* Đồng bộ cả Desktop, Tablet & Mobile: ẩn tên file trên header để nhường chỗ cho các nút công cụ, đưa tên file xuống thanh nhỏ gọn bên dưới */
+.preview-sidebar-header .file-text-meta {
+  display: none !important;
+}
+
 .mobile-filename-subbar {
-  display: none;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 6px 20px;
+  background-color: #f8fafc;
+  border-bottom: 1px solid #e6eaf2;
+  flex-shrink: 0;
+}
+
+.mobile-filename-text {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: #334155;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  min-width: 0;
+  flex: 1;
 }
 
 @media (max-width: 767px) {
@@ -2066,7 +2090,6 @@ const handleResendFile = async () => {
     padding: 0 12px !important;
   }
 
-  .preview-sidebar-header .file-text-meta,
   .preview-sidebar-header .fullscreen-toggle-btn {
     display: none !important;
   }
@@ -2078,25 +2101,7 @@ const handleResendFile = async () => {
   }
 
   .mobile-filename-subbar {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    gap: 8px;
     padding: 6px 12px;
-    background-color: #f8fafc;
-    border-bottom: 1px solid #e6eaf2;
-    flex-shrink: 0;
-  }
-
-  .mobile-filename-text {
-    font-size: 12.5px;
-    font-weight: 600;
-    color: #334155;
-    overflow: hidden;
-    text-overflow: ellipsis;
-    white-space: nowrap;
-    min-width: 0;
-    flex: 1;
   }
 }
 </style>

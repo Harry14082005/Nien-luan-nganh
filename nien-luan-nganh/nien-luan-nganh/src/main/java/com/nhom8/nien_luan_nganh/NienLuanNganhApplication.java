@@ -1,9 +1,11 @@
 package com.nhom8.nien_luan_nganh;
 
 import com.nhom8.nien_luan_nganh.config.FileStorageConfig;
+import org.springframework.boot.ApplicationRunner;
 import org.springframework.boot.SpringApplication;
 import org.springframework.boot.autoconfigure.SpringBootApplication;
-import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.context.annotation.Bean;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.scheduling.annotation.EnableScheduling;
 
 @SpringBootApplication
@@ -13,6 +15,21 @@ public class NienLuanNganhApplication {
 
 	public static void main(String[] args) {
 		SpringApplication.run(NienLuanNganhApplication.class, args);
+	}
+
+	/**
+	 * Đảm bảo cột rooms.theme được nâng cấp sang kiểu TEXT (vì Hibernate ddl-auto=update
+	 * không tự động ALTER thu hẹp/mở rộng cột VARCHAR(50) đã tồn tại).
+	 */
+	@Bean
+	public ApplicationRunner ensureRoomThemeColumnIsText(JdbcTemplate jdbcTemplate) {
+		return args -> {
+			try {
+				jdbcTemplate.execute("ALTER TABLE rooms MODIFY COLUMN theme TEXT");
+			} catch (Exception ignored) {
+				// Bỏ qua nếu bảng chưa tồn tại hoặc đã là TEXT
+			}
+		};
 	}
 
 }
