@@ -11,6 +11,9 @@ import SettingToggle from '@/components/settings/SettingToggle.vue'
 import UserProfileEdit from '@/components/settings/UserProfileEdit.vue'
 import Modal_BlockedList from '@/components/settings/Modal_BlockedList.vue'
 import Modal_AuthCredentials from '@/components/settings/Modal_AuthCredentials.vue'
+import Modal_PwaInstallGuide from '@/components/settings/Modal_PwaInstallGuide.vue'
+import { usePwaInstall } from '@/composables/usePwaInstall'
+import { useResponsive, useMobileSwipeBack } from '@/composables/useResponsive'
 import { getBlockedUsers } from '@/api/contacts.api'
 import { getImageUrl, updateProfile } from '@/api/user.api'
 import { http } from '@/api/http'
@@ -21,10 +24,27 @@ const authStore = useAuthStore()
 // Tab hiện tại: 'profile' (Hồ sơ cá nhân) hoặc 'general' (Tùy chọn chung)
 const activeTab = ref('profile')
 
+const { isMobile } = useResponsive()
+const isGeneralOpen = computed(() => activeTab.value === 'general')
+const settingsSwipe = useMobileSwipeBack(isMobile, isGeneralOpen, () => {
+  activeTab.value = 'profile'
+})
+
 // Modals
 const showBlockedListModal = ref(false)
 const showAuthModal = ref(false)
+const showPwaModal = ref(false)
 const blockedCount = ref(0)
+
+const { deferredPrompt, isInstalled: isPwaInstalled, installApp } = usePwaInstall()
+
+const handleInstallPwa = async () => {
+  if (deferredPrompt.value) {
+    await installApp()
+  } else {
+    showPwaModal.value = true
+  }
+}
 
 // Thông tin người dùng — load từ API
 const userProfile = ref({
@@ -42,22 +62,21 @@ const userProfile = ref({
   phoneNumber: '',
 })
 
-// Cài đặt tùy chọn chung (bao gồm 2 cấu hình AI đồng bộ Backend)
+// Cài đặt tùy chọn chung (đồng bộ trực tiếp với Database qua updateProfile)
 const settings = ref({
   messageNotifications: true,
   soundNotifications: false,
-  readReceipts: true,
-  darkMode: false,
+  readReceiptsEnabled: true,
   autoTranslate: false,
   aiSuggestionsEnabled: true,
 })
 
-const savingAiSetting = ref(false)
+const savingSetting = ref(false)
 
-async function handleToggleAiSetting(field, value) {
+async function handleToggleUserSetting(field, value) {
   settings.value[field] = value
-  if (savingAiSetting.value) return
-  savingAiSetting.value = true
+  if (savingSetting.value) return
+  savingSetting.value = true
   try {
     const updated = await updateProfile({ [field]: value })
     if (authStore.user) {
@@ -65,14 +84,16 @@ async function handleToggleAiSetting(field, value) {
         ...authStore.user,
         autoTranslate: updated?.autoTranslate ?? settings.value.autoTranslate,
         aiSuggestionsEnabled: updated?.aiSuggestionsEnabled ?? settings.value.aiSuggestionsEnabled,
+        messageNotifications: updated?.messageNotifications ?? settings.value.messageNotifications,
+        readReceiptsEnabled: updated?.readReceiptsEnabled ?? settings.value.readReceiptsEnabled,
       }
       localStorage.setItem('currentUser', JSON.stringify(authStore.user))
     }
   } catch (err) {
-    console.error('Lỗi cập nhật cài đặt AI:', err)
+    console.error('Lỗi cập nhật cài đặt:', err)
     settings.value[field] = !value
   } finally {
-    savingAiSetting.value = false
+    savingSetting.value = false
   }
 }
 
@@ -118,6 +139,8 @@ async function loadProfile() {
       }
       settings.value.autoTranslate = Boolean(me.autoTranslate)
       settings.value.aiSuggestionsEnabled = me.aiSuggestionsEnabled !== false
+      settings.value.messageNotifications = me.messageNotifications !== false
+      settings.value.readReceiptsEnabled = me.readReceiptsEnabled !== false
     }
     loadBlockedCount()
   } catch (e) {
@@ -165,7 +188,10 @@ async function handleLogout() {
 </script>
 
 <template>
-  <div class="app-container">
+  <div
+    class="app-container"
+    :class="{ 'mobile-general-open': isMobile && activeTab === 'general' }"
+  >
     <!-- Cột 1: Navigation Sidebar -->
     <NavigationSidebar current-page="setting" />
 
@@ -290,7 +316,7 @@ async function handleLogout() {
     <!-- Cột 3: Nội dung chính của Cài đặt -->
     <div class="settings-content-view">
       <!-- 1. Giao diện Hồ sơ cá nhân -->
-      <div v-if="activeTab === 'profile'" class="tab-pane">
+      <div v-if="!isMobile ? activeTab === 'profile' : true" class="tab-pane">
         <!-- Header -->
         <div class="content-header">
           <span class="tag-label">HỒ SƠ CÁ NHÂN</span>
@@ -306,8 +332,25 @@ async function handleLogout() {
         </div>
       </div>
 
-      <!-- 2. Giao diện Tùy chọn chung -->
-      <div v-else-if="activeTab === 'general'" class="tab-pane">
+      <!-- 2. Giao diện Tùy chọn chung (Trên Mobile là lớp xếp tầng trượt từ phải, hỗ trợ vuốt trái->phải để đóng) -->
+      <div
+        v-if="activeTab === 'general'"
+        class="tab-pane settings-general-layer"
+        :class="{ 'is-swiping': settingsSwipe.isSwiping.value }"
+        :style="settingsSwipe.detailStyle()"
+        @touchstart.passive="settingsSwipe.onTouchStart"
+        @touchmove.passive="settingsSwipe.onTouchMove"
+        @touchend="settingsSwipe.onTouchEnd"
+      >
+        <!-- Mobile Subview Header -->
+        <div v-if="isMobile" class="mobile-settings-header">
+          <button type="button" class="mobile-back-btn" @click="activeTab = 'profile'">
+            <font-awesome-icon icon="chevron-left" />
+            <span>Hồ sơ</span>
+          </button>
+          <span class="mobile-settings-title">Cài đặt</span>
+        </div>
+
         <!-- Header -->
         <div class="content-header">
           <h2 class="heading-title">CÀI ĐẶT CHUNG</h2>
@@ -338,11 +381,13 @@ async function handleLogout() {
             </div>
 
             <div class="toggle-list">
-              <!-- Thông báo tin nhắn -->
+              <!-- Thông báo tin nhắn (tầng 1 tổng thể, lưu DB) -->
               <SettingToggle
-                v-model="settings.messageNotifications"
+                :model-value="settings.messageNotifications"
+                :disabled="savingSetting"
                 title="Thông báo tin nhắn"
                 description="Nhận thông báo khi có tin nhắn mới"
+                @update:model-value="(val) => handleToggleUserSetting('messageNotifications', val)"
               />
 
               <!-- Âm thanh thông báo (giữ trong code nhưng ẩn theo yêu cầu) -->
@@ -369,25 +414,25 @@ async function handleLogout() {
             <div class="toggle-list">
               <SettingToggle
                 :model-value="settings.autoTranslate"
-                :disabled="savingAiSetting"
+                :disabled="savingSetting"
                 title="Tự động dịch tin nhắn mới"
                 description="Tự động dịch tin nhắn ngôn ngữ khác trong phòng đang mở"
-                @update:model-value="(val) => handleToggleAiSetting('autoTranslate', val)"
+                @update:model-value="(val) => handleToggleUserSetting('autoTranslate', val)"
               />
 
               <div class="card-inner-divider"></div>
 
               <SettingToggle
                 :model-value="settings.aiSuggestionsEnabled"
-                :disabled="savingAiSetting"
+                :disabled="savingSetting"
                 title="Gợi ý tạo bình chọn & lời nhắc"
                 description="Hiển thị gợi ý AI tự động khi hội thoại có nội dung hẹn lịch hoặc bình chọn"
-                @update:model-value="(val) => handleToggleAiSetting('aiSuggestionsEnabled', val)"
+                @update:model-value="(val) => handleToggleUserSetting('aiSuggestionsEnabled', val)"
               />
             </div>
           </div>
 
-          <!-- Card 2: Quyền riêng tư & giao diện -->
+          <!-- Card 3: Quyền riêng tư (đã bỏ chế độ tối theo thống nhất) -->
           <div class="settings-card">
             <div class="card-title-group">
               <div class="card-icon-badge purple">
@@ -405,25 +450,18 @@ async function handleLogout() {
                 </svg>
               </div>
               <div class="card-title-text">
-                <h3>Quyền riêng tư & giao diện</h3>
+                <h3>Quyền riêng tư</h3>
               </div>
             </div>
 
             <div class="toggle-list">
-              <!-- Hiển thị đã xem -->
+              <!-- Hiển thị đã xem (lưu DB) -->
               <SettingToggle
-                v-model="settings.readReceipts"
+                :model-value="settings.readReceiptsEnabled"
+                :disabled="savingSetting"
                 title="Hiển thị đã xem"
                 description="Người khác biết bạn đã đọc tin nhắn"
-              />
-
-              <div class="card-inner-divider"></div>
-
-              <!-- Chế độ tối -->
-              <SettingToggle
-                v-model="settings.darkMode"
-                title="Chế độ tối"
-                description="Chuyển sang giao diện dịu mắt hơn"
+                @update:model-value="(val) => handleToggleUserSetting('readReceiptsEnabled', val)"
               />
             </div>
           </div>
@@ -473,35 +511,121 @@ async function handleLogout() {
             </div>
           </div>
 
+          <!-- Card 5: Thông tin xác thực (đồng bộ cấu trúc với các settings-card phía trên) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge blue">
+                <font-awesome-icon icon="lock" />
+              </div>
+              <div class="card-title-text">
+                <h3>Thông tin xác thực</h3>
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <div
+                class="settings-clickable-row"
+                role="button"
+                tabindex="0"
+                @click="showAuthModal = true"
+                @keydown.enter="showAuthModal = true"
+              >
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Chỉnh sửa thông tin xác thực</span>
+                    <span class="row-desc">Cập nhật email, số điện thoại và mật khẩu</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <svg
+                    class="chevron-icon"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Card 6: Ứng dụng PWA (đồng bộ cấu trúc với các settings-card phía trên) -->
+          <div class="settings-card">
+            <div class="card-title-group">
+              <div class="card-icon-badge blue">
+                <svg
+                  width="18"
+                  height="18"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="2"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                >
+                  <rect x="5" y="2" width="14" height="20" rx="2" ry="2" />
+                  <line x1="12" y1="18" x2="12.01" y2="18" />
+                </svg>
+              </div>
+              <div class="card-title-text">
+                <h3>Ứng dụng Feam</h3>
+              </div>
+            </div>
+
+            <div class="toggle-list">
+              <div
+                v-if="!isPwaInstalled"
+                class="settings-clickable-row"
+                role="button"
+                tabindex="0"
+                @click="handleInstallPwa"
+                @keydown.enter="handleInstallPwa"
+              >
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Cài đặt ứng dụng Feam (PWA)</span>
+                    <span class="row-desc">Thêm vào màn hình chính để truy cập nhanh hơn</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <svg
+                    class="chevron-icon"
+                    width="16"
+                    height="16"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="2.5"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                  >
+                    <polyline points="9 18 15 12 9 6" />
+                  </svg>
+                </div>
+              </div>
+
+              <div v-else class="settings-clickable-row" style="cursor: default;">
+                <div class="clickable-row-left">
+                  <div class="row-texts">
+                    <span class="row-title">Ứng dụng Feam đã được cài đặt</span>
+                    <span class="row-desc">Đang sẵn sàng trên thiết bị của bạn</span>
+                  </div>
+                </div>
+                <div class="clickable-row-right">
+                  <span class="badge-pwa-installed">Đã cài</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
           <!-- Quick Navigation Actions -->
           <div class="action-links-group">
-            <!-- Chỉnh sửa thông tin xác thực -->
-            <div
-              class="action-item"
-              role="button"
-              tabindex="0"
-              @click="showAuthModal = true"
-              @keydown.enter="showAuthModal = true"
-            >
-              <div class="action-left">
-                <div class="card-icon-badge blue">
-                  <font-awesome-icon icon="lock" />
-                </div>
-                <span>Chỉnh sửa thông tin xác thực</span>
-              </div>
-              <svg
-                width="16"
-                height="16"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2.5"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <polyline points="9 18 15 12 9 6" />
-              </svg>
-            </div>
 
             <!-- Đăng xuất khỏi BlueSpace -->
             <div
@@ -526,7 +650,7 @@ async function handleLogout() {
                   <polyline points="16 17 21 12 16 7" />
                   <line x1="21" y1="12" x2="9" y2="12" />
                 </svg>
-                <span>Đăng xuất khỏi</span>
+                <span>Đăng xuất</span>
               </div>
               <svg
                 width="16"
@@ -560,11 +684,16 @@ async function handleLogout() {
       :phone-number="userProfile.phoneNumber"
       @close="showAuthModal = false"
     />
+
+    <!-- Modal Hướng dẫn cài đặt PWA -->
+    <Modal_PwaInstallGuide
+      :show="showPwaModal"
+      @close="showPwaModal = false"
+    />
   </div>
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .app-container {
   display: grid;
@@ -759,7 +888,9 @@ async function handleLogout() {
   display: flex;
   flex-direction: column;
   gap: 20px;
-  max-width: 780px;
+  width: 100%;
+  max-width: 800px;
+  margin: 0 auto;
 }
 
 .settings-card {
@@ -862,6 +993,41 @@ async function handleLogout() {
 
 .action-item.danger:hover {
   background-color: #fef2f2;
+}
+
+.action-item.pwa-install {
+  border-color: #dbeafe;
+  background-color: #f8faff;
+  color: #1d4ed8;
+}
+
+.action-item.pwa-install:hover {
+  background-color: #eff6ff;
+  border-color: #bfdbfe;
+}
+
+.action-item.pwa-installed {
+  opacity: 0.85;
+  cursor: default;
+}
+
+.badge-pwa-install {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #ffffff;
+  background-color: #2563eb;
+  padding: 4px 12px;
+  border-radius: 20px;
+  box-shadow: 0 2px 4px rgba(37, 99, 235, 0.2);
+}
+
+.badge-pwa-installed {
+  font-size: 0.75rem;
+  font-weight: 600;
+  color: #16a34a;
+  background-color: #dcfce7;
+  padding: 4px 12px;
+  border-radius: 20px;
 }
 
 /* Clickable row inside card (Danh sách chặn) */
@@ -992,6 +1158,68 @@ async function handleLogout() {
   .settings-card :deep(.toggle-row),
   .settings-clickable-row {
     padding: 7px 6px;
+  }
+
+  /* [RESPONSIVE] Lớp xếp tầng cho Cài đặt chung khi mở từ Hồ sơ trên Mobile */
+  .settings-general-layer {
+    position: fixed;
+    inset: 0;
+    z-index: 25;
+    background-color: #f8f9fd;
+    overflow-y: auto;
+    padding: 0 12px calc(var(--nav-height-mobile, 58px) + 16px) 12px;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+    animation: settingsSlideIn 0.24s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  .settings-general-layer.is-swiping {
+    transition: none !important;
+  }
+
+  .mobile-settings-header {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 10px 4px 12px 4px;
+    background-color: #f8f9fd;
+  }
+
+  .mobile-back-btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 5px;
+    border: none;
+    background: #eef2ff;
+    color: #2563eb;
+    font-family: inherit;
+    font-size: 13px;
+    font-weight: 700;
+    padding: 6px 12px;
+    border-radius: 10px;
+    cursor: pointer;
+  }
+
+  .mobile-settings-title {
+    position: absolute;
+    left: 50%;
+    transform: translateX(-50%);
+    pointer-events: none;
+    font-size: 17px;
+    font-weight: 700;
+    color: #1e293b;
+  }
+
+  @keyframes settingsSlideIn {
+    from {
+      transform: translateX(100%);
+    }
+    to {
+      transform: translateX(0);
+    }
   }
 }
 </style>

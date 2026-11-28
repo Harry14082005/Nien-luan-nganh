@@ -5,4 +5,18 @@ html, body, #app {
   padding: 0;
   width: 100%;
   height: 100%;
+  font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+}
+
+button, input, textarea, select {
+  font-family: inherit;
+}
+
+/* Đồng bộ font chữ cho popup Emoji Picker (vue3-emoji-picker) */
+.v3-emoji-picker,
+.v3-emoji-picker .v3-text,
+.v3-emoji-picker .v3-search input,
+.v3-emoji-picker .v3-group h5,
+.v3-emoji-picker .v3-footer {
+  font-family: 'Quicksand', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif !important;
 }

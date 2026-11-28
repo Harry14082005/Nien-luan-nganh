@@ -70,6 +70,7 @@ public class MessageService {
     private final ReminderResourceRepository reminderResourceRepository;
     private final PollRepository pollRepository;
     private final NotificationService notificationService;
+    private final RateLimiterService rateLimiterService;
 
     // Cache tạm quyền thành viên phòng chat trên RAM (TTL 5 phút) để tránh query
     // MySQL liên tục khi gõ phím
@@ -102,6 +103,10 @@ public class MessageService {
      */
     @Transactional
     public MessageResponse sendMessage(UUID currentUserId, UUID roomId, SendMessageRequest request) {
+        // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
+        // dùng)
+        rateLimiterService.checkChatRateLimit(currentUserId);
+
         MessageContext context = getMessageContext(currentUserId, roomId);
 
         User sender = context.sender();
@@ -268,6 +273,10 @@ public class MessageService {
             UUID roomId,
             MultipartFile file,
             UUID repliedMessageId) {
+        // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
+        // dùng)
+        rateLimiterService.checkChatRateLimit(currentUserId);
+
         return sendAttachment(
                 currentUserId,
                 roomId,
@@ -282,6 +291,9 @@ public class MessageService {
             UUID roomId,
             MultipartFile file,
             UUID repliedMessageId) {
+        // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
+        // dùng)
+        rateLimiterService.checkChatRateLimit(currentUserId);
 
         return sendAttachment(
                 currentUserId,

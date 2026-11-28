@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <aside class="auth-sidebar">
     <div class="sidebar-logo">
       <div class="logo-icon">
@@ -48,7 +48,6 @@ import IconBarChart     from '@/components/icons/IconBarChart.vue'
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .auth-sidebar {
   font-family: "Quicksand", sans-serif;

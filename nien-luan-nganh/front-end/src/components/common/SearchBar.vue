@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 // [RESPONSIVE] Component SearchBar dùng chung thống nhất cho Chat, Danh bạ & Tìm kiếm tin nhắn
 defineProps({
   modelValue: {
@@ -27,7 +27,6 @@ defineEmits(['update:modelValue'])
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .SearchBar {
   display: flex;

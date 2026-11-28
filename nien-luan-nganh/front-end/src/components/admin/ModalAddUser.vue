@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div v-if="show" class="modal-overlay" @click.self="$emit('close')">
     <div class="modal-card">
       <div class="modal-header">
@@ -135,7 +135,6 @@ function handleSubmit() {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap');
 
 .modal-overlay {
   position: fixed;

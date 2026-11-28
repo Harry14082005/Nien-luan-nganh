@@ -20,6 +20,7 @@ import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.multipart.MultipartFile;
 
 import java.util.List;
 import java.util.UUID;
@@ -153,5 +154,53 @@ public class RoomController {
         UUID currentUserId = UUID.fromString(authentication.getName());
         RoomDetailResponse response = roomService.joinRoomByInviteCode(inviteCode, currentUserId);
         return ResponseEntity.ok(ApiResponse.success(response, "Tham gia nhóm thành công"));
+    }
+
+    /**
+     * API: Tắt / Bật thông báo riêng cho 1 phòng chat (lưu DB vào
+     * room_members.is_muted)
+     * PUT /api/v1/rooms/{roomId}/mute?muted=true|false
+     */
+    @PutMapping("/{roomId}/mute")
+    public ResponseEntity<ApiResponse<Boolean>> toggleMuteRoom(
+            Authentication authentication,
+            @PathVariable UUID roomId,
+            @RequestParam boolean muted) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        boolean result = roomService.setRoomMuted(roomId, currentUserId, muted);
+        return ResponseEntity
+                .ok(ApiResponse.success(result, muted ? "Đã tắt thông báo phòng" : "Đã bật thông báo phòng"));
+    }
+
+    /**
+     * API: Cập nhật chủ đề phòng chat (lưu DB vào rooms.theme + đồng bộ realtime +
+     * sinh tin nhắn hệ thống)
+     * PUT /api/v1/rooms/{roomId}/theme
+     */
+    @PutMapping("/{roomId}/theme")
+    public ResponseEntity<ApiResponse<String>> updateRoomTheme(
+            Authentication authentication,
+            @PathVariable UUID roomId,
+            @RequestBody java.util.Map<String, String> body) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        String theme = body != null ? body.get("theme") : "default";
+        String themeName = body != null ? body.get("themeName") : null;
+        String savedTheme = roomService.updateRoomTheme(roomId, currentUserId, theme, themeName);
+        return ResponseEntity.ok(ApiResponse.success(savedTheme, "Cập nhật chủ đề thành công"));
+    }
+
+    /**
+     * API: Upload hình nền tùy chỉnh cho chủ đề phòng chat (lưu qua
+     * FileStorageService)
+     * POST /api/v1/rooms/{roomId}/theme/image
+     */
+    @PostMapping("/{roomId}/theme/image")
+    public ResponseEntity<ApiResponse<String>> uploadRoomThemeImage(
+            Authentication authentication,
+            @PathVariable UUID roomId,
+            @RequestParam("file") MultipartFile file) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        String imageUrl = roomService.uploadRoomThemeImage(roomId, currentUserId, file);
+        return ResponseEntity.ok(ApiResponse.success(imageUrl, "Tải ảnh nền chủ đề thành công"));
     }
 }

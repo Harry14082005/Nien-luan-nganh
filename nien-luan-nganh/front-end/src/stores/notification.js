@@ -1,4 +1,5 @@
 import { defineStore } from 'pinia'
+import { useAuthStore } from './auth'
 import * as notificationApi from '@/api/notification.api'
 import { playNotificationSound } from '@/utils/sound'
 import { useChatStore } from '@/stores/chat'
@@ -94,6 +95,21 @@ export const useNotificationStore = defineStore('notification', {
         return
       }
 
+      // Kiểm tra 2 tầng cài đặt thông báo: tổng thể User + riêng từng phòng (ưu tiên notif.roomId trước notif.referenceId)
+      const authStore = useAuthStore()
+      const chatStore = useChatStore()
+      const globalEnabled = authStore.user?.messageNotifications !== false
+      const targetRoomId = notif.roomId || notif.referenceId
+      const targetRoom = targetRoomId
+        ? chatStore.rooms.find((r) => String(r.roomId) === String(targetRoomId))
+        : null
+      const isRoomMuted = Boolean(targetRoom?.isMuted || targetRoom?.muted)
+
+      // Nếu đã tắt thông báo tổng thể hoặc tắt riêng phòng này -> bỏ qua hoàn toàn (không âm thanh, không toast, không tăng badge)
+      if (!globalEnabled || isRoomMuted) {
+        return
+      }
+
       // 1. Phát âm thanh chuông "ting" nhẹ nhàng
       playNotificationSound()
 
@@ -171,6 +187,28 @@ export const useNotificationStore = defineStore('notification', {
     // Đóng 1 toast popup
     removeToast(toastId) {
       this.toasts = this.toasts.filter((t) => String(t.id) !== String(toastId))
+    },
+
+    // Hiển thị toast cảnh báo hệ thống (vd: V1 Rate Limit 429) — luôn hiện dù user tắt thông báo tin nhắn
+    showSystemToast(title, content) {
+      const now = Date.now()
+      if (this._lastSystemToastAt && now - this._lastSystemToastAt < 1200) {
+        return
+      }
+      this._lastSystemToastAt = now
+      const toastId = `sys-${now}`
+      if (this.toasts.length >= 3) {
+        this.toasts.pop()
+      }
+      this.toasts.unshift({
+        id: toastId,
+        title: title || 'Thông báo hệ thống',
+        content: content || '',
+        notificationType: 'SYSTEM_WARNING',
+      })
+      setTimeout(() => {
+        this.removeToast(toastId)
+      }, 3500)
     },
 
     // Đóng/mở panel danh sách thông báo

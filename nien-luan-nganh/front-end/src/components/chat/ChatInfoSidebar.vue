@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <aside class="chat-info-sidebar">
     <div class="chat-info-sidebar-inner">
       <!-- 1. HEADER SIDEBAR (CHUYỂN ĐỔI THEO VIEW) -->
@@ -35,6 +35,18 @@
           <button class="btn-close" title="Đóng (Esc)" @click="$emit('close')">
             <font-awesome-icon icon="x" />
           </button>
+        </div>
+      </div>
+
+      <!-- D. Header Sub-view Chủ đề & Hình nền -->
+      <div v-else-if="currentView === 'THEMES'" class="sidebar-header subview-header">
+        <div class="subview-header-left" @click="backToInfoView">
+          <button class="btn-back" title="Quay lại thông tin">
+            <font-awesome-icon icon="chevron-left" />
+          </button>
+          <div class="header-title subview-title">
+            <h3>Chủ đề & Hình nền</h3>
+          </div>
         </div>
       </div>
 
@@ -224,6 +236,21 @@
               </div>
               <span class="quick-action-label">Thêm thành viên</span>
             </div>
+
+            <!-- NÚT XEM HỒ SƠ (CHO PHÒNG CHAT CÁ NHÂN 1-1) -->
+            <div
+              v-if="!isGroupRoom"
+              class="quick-action-item"
+              role="button"
+              tabindex="0"
+              title="Xem hồ sơ trong danh bạ"
+              @click="handleViewDirectPeerProfile"
+            >
+              <div class="quick-action-circle">
+                <font-awesome-icon icon="user" />
+              </div>
+              <span class="quick-action-label">Xem hồ sơ</span>
+            </div>
           </div>
         </div>
 
@@ -275,6 +302,30 @@
             </div>
           </div>
         </template>
+
+        <!-- 2.2.5 CHỦ ĐỀ & HÌNH NỀN KHUNG CHAT -->
+        <hr class="divider" />
+        <div class="accordion-section">
+          <div class="accordion-header" @click="isThemesExpanded = !isThemesExpanded">
+            <div class="header-left">
+              <font-awesome-icon icon="palette" class="section-icon theme-palette-icon" />
+              <span class="section-title">Chủ đề & Hình nền</span>
+            </div>
+            <font-awesome-icon
+              icon="chevron-right"
+              class="arrow-icon"
+              :class="{ 'arrow--down': isThemesExpanded }"
+            />
+          </div>
+
+          <div class="accordion-collapse" :class="{ 'is-expanded': isThemesExpanded }">
+            <div class="accordion-collapse-inner">
+              <div class="accordion-body" style="padding: 0;">
+                <ChatThemeSelector :room-id="chatStore.activeRoomId" compact @view-all="openThemesView" />
+              </div>
+            </div>
+          </div>
+        </div>
 
         <!-- 2.3 DANH SÁCH THÀNH VIÊN (COLLAPSIBLE ACCORDION) - CHỈ CHO NHÓM CHAT -->
         <template v-if="isGroupRoom">
@@ -714,7 +765,7 @@
           </div>
         </div>
 
-        <!-- 2.5 NÚT RỜI KHỎI NHÓM (CHỈ HIỂN THỊ CHO NHÓM CHAT) -->
+        <!-- 2.5 NÚT RỜI KHỎI NHÓM (NHÓM CHAT) HOẶC CHẶN / BỎ CHẶN (CHAT CÁ NHÂN 1-1) -->
         <template v-if="isGroupRoom">
           <hr class="divider" />
           <div class="leave-room-section">
@@ -726,6 +777,26 @@
             >
               <font-awesome-icon icon="right-from-bracket" class="leave-icon" />
               <span>{{ leavingRoom ? 'Đang xử lý...' : 'Rời khỏi nhóm' }}</span>
+            </button>
+          </div>
+        </template>
+        <template v-else-if="directPeerMember">
+          <hr class="divider" />
+          <div class="leave-room-section">
+            <button
+              type="button"
+              class="btn-leave-group"
+              :disabled="togglingDirectBlock"
+              @click="handleToggleDirectPeerBlock"
+            >
+              <font-awesome-icon :icon="isDirectPeerBlocked ? 'unlock' : 'ban'" class="leave-icon" />
+              <span>{{
+                togglingDirectBlock
+                  ? 'Đang xử lý...'
+                  : isDirectPeerBlocked
+                    ? 'Bỏ chặn người dùng'
+                    : 'Chặn người dùng'
+              }}</span>
             </button>
           </div>
         </template>
@@ -874,6 +945,13 @@
               <span>Lịch hẹn đã kết thúc</span>
             </div>
           </div>
+        </div>
+      </div>
+
+      <!-- VIEW 3.5: SUB-VIEW CHỦ ĐỀ & HÌNH NỀN PHÒNG CHAT -->
+      <div v-else-if="currentView === 'THEMES'" class="subview-media-content">
+        <div class="member-subview-scroll" style="padding: 0;">
+          <ChatThemeSelector :room-id="chatStore.activeRoomId" />
         </div>
       </div>
 
@@ -1196,8 +1274,11 @@
         <div class="profile-modal-card-wrap">
           <!-- Nhóm nút hành động ở góc trên bên phải Card (3 chấm & Đóng X) -->
           <div class="profile-modal-top-actions">
-            <!-- Nút 3 chấm mở menu tùy chọn (chỉ hiện khi không phải chính mình) -->
-            <div v-if="!selectedMemberProfile.isMe" class="profile-menu-wrapper">
+            <!-- Nút 3 chấm mở menu tùy chọn (hiện với người khác, hoặc với chính mình khi đang là QTV để tự từ chức) -->
+            <div
+              v-if="!selectedMemberProfile.isMe || (isGroupRoom && isMyRoleAdmin)"
+              class="profile-menu-wrapper"
+            >
               <button
                 type="button"
                 class="profile-action-btn profile-more-btn"
@@ -1210,8 +1291,20 @@
 
               <!-- Dropdown Menu -->
               <div v-if="isProfileMenuOpen" class="profile-menu-dropdown">
+                <!-- 0. Tự từ chức Quản trị viên (khi xem hồ sơ của chính mình trong nhóm và mình đang là QTV) -->
+                <button
+                  v-if="selectedMemberProfile.isMe && isGroupRoom && isMyRoleAdmin"
+                  type="button"
+                  class="menu-dropdown-item item-danger"
+                  @click="handleToggleMemberRoleFromProfile(selectedMemberProfile)"
+                >
+                  <font-awesome-icon icon="user-shield" class="item-icon" />
+                  <span>Từ chức Quản trị viên</span>
+                </button>
+
                 <!-- 1. Điều hướng qua danh bạ xem chi tiết -->
                 <button
+                  v-if="!selectedMemberProfile.isMe"
                   type="button"
                   class="menu-dropdown-item"
                   @click="handleNavigateToContacts(selectedMemberProfile)"
@@ -1254,8 +1347,9 @@
                   <span>Hủy kết bạn</span>
                 </button>
 
-                <!-- 3. Chặn người dùng / Bỏ chặn -->
+                <!-- 3. Chặn người dùng / Bỏ chặn (ẩn khi xem chính mình) -->
                 <button
+                  v-if="!selectedMemberProfile.isMe"
                   type="button"
                   class="menu-dropdown-item"
                   :class="selectedMemberProfile.isBlocked ? 'item-primary' : 'item-danger'"
@@ -1383,6 +1477,7 @@ import { useRouter } from 'vue-router';
 import UserAvatar from '@/components/common/UserAvatar.vue';
 import AvatarUploadModal from '@/components/common/AvatarUploadModal.vue';
 import ContactProfileCard from '@/components/contacts/ContactProfileCard.vue';
+import ChatThemeSelector from '@/components/chat/ChatThemeSelector.vue';
 import { useChatStore } from '@/stores/chat';
 import { useAuthStore } from '@/stores/auth';
 import { uploadRoomAvatar, updateRoomName } from '@/api/room.api';
@@ -1483,6 +1578,7 @@ const currentMediaTab = ref('IMAGE'); // 'IMAGE' | 'VIDEO' | 'FILE'
 // State quản lý Accordion đóng/mở các mục trên Sidebar
 const isMembersExpanded = ref(true);
 const isGroupOptionsExpanded = ref(false);
+const isThemesExpanded = ref(false);
 // [RESPONSIVE] Mặc định đóng Bình chọn và Lịch hẹn trên điện thoại (<= 767px) cho gọn
 const isDesktopInit = typeof window === 'undefined' || window.innerWidth > 767;
 const isRemindersExpanded = ref(isDesktopInit);
@@ -1505,8 +1601,16 @@ const filteredMembersList = computed(() => {
   );
 });
 
-// State bật/tắt thông báo
-const isNotificationMuted = ref(false);
+// State bật/tắt thông báo (đồng bộ từ props.room.isMuted / props.room.muted trong DB)
+const isNotificationMuted = ref(Boolean(props.room?.isMuted || props.room?.muted));
+
+watch(
+  () => [props.room?.roomId, props.room?.isMuted, props.room?.muted],
+  ([, isMuted, muted]) => {
+    isNotificationMuted.value = Boolean(isMuted || muted);
+  },
+  { immediate: true }
+);
 
 const toggleNotification = () => {
   isNotificationMuted.value = !isNotificationMuted.value;
@@ -1526,6 +1630,10 @@ const openRemindersView = (tab = 'UPCOMING') => {
 const openPollsView = (tab = 'ACTIVE') => {
   currentPollTab.value = tab;
   currentView.value = 'POLLS';
+};
+
+const openThemesView = () => {
+  currentView.value = 'THEMES';
 };
 
 const backToInfoView = () => {
@@ -1846,17 +1954,67 @@ const isRoomCreator = (member) => {
 const isMemberAdmin = (member) => {
   if (!member) return false;
   const r = member.roomMemberRole || member.role;
-  return r === 'ADMIN' || isRoomCreator(member);
+  return r === 'ADMIN';
 };
 
-// Kiểm tra người dùng hiện tại có phải là Quản trị viên nhóm hay không
+// Đối phương trong phòng chat 1-1 (DIRECT)
+const directPeerMember = computed(() => {
+  if (isGroupRoom.value) return null;
+  const myId = authStore.user?.userId;
+  const peer = displayMembers.value.find((m) => m && (!myId || String(m.userId) !== String(myId)));
+  if (peer) return peer;
+  const peerId = props.room?.peerUserId || chatStore.activeRoom?.peerUserId;
+  return peerId ? { userId: peerId, username: props.room?.roomName || 'Người dùng' } : null;
+});
+
+const isDirectPeerBlocked = computed(() => {
+  return Boolean(props.room?.isBlockedByMe || chatStore.activeRoom?.isBlockedByMe);
+});
+
+const togglingDirectBlock = ref(false);
+
+const handleViewDirectPeerProfile = () => {
+  const peer = directPeerMember.value;
+  if (!peer?.userId) return;
+  router.push({ name: 'contacts', query: { userId: peer.userId } });
+};
+
+const handleToggleDirectPeerBlock = async () => {
+  const peer = directPeerMember.value;
+  if (!peer?.userId || togglingDirectBlock.value) return;
+  const currentlyBlocked = isDirectPeerBlocked.value;
+  const confirmMsg = currentlyBlocked
+    ? `Bạn có chắc muốn bỏ chặn ${peer.username || 'người dùng này'}?`
+    : `Bạn có chắc muốn chặn ${peer.username || 'người dùng này'}?`;
+  if (!window.confirm(confirmMsg)) return;
+
+  togglingDirectBlock.value = true;
+  try {
+    if (currentlyBlocked) {
+      await unblockUser(peer.userId);
+    } else {
+      await blockUser(peer.userId);
+    }
+    const nextBlocked = !currentlyBlocked;
+    const roomId = props.room?.roomId || chatStore.activeRoomId;
+    const idx = chatStore.rooms.findIndex((r) => String(r.roomId) === String(roomId));
+    if (idx !== -1) {
+      chatStore.rooms[idx] = { ...chatStore.rooms[idx], isBlockedByMe: nextBlocked };
+    }
+  } catch (err) {
+    alert(err?.response?.data?.message || 'Không thể cập nhật trạng thái chặn.');
+  } finally {
+    togglingDirectBlock.value = false;
+  }
+};
+
+// Kiểm tra người dùng hiện tại có phải là Quản trị viên nhóm hay không (dựa đúng vào role hiện tại trong nhóm)
 const isMyRoleAdmin = computed(() => {
   const myId = authStore.user?.userId;
   if (!myId) return false;
-  if (roomCreatorId.value && String(roomCreatorId.value) === String(myId)) return true;
-  if (chatStore.canManageActiveRoom) return true;
   const me = displayMembers.value.find((m) => String(m.userId) === String(myId));
-  return isMemberAdmin(me);
+  if (me) return isMemberAdmin(me);
+  return Boolean(chatStore.canManageActiveRoom);
 });
 
 // Sắp xếp danh sách thành viên: Quản trị viên -> Thành viên thường
@@ -2374,7 +2532,6 @@ const handleKickMemberFromProfile = async (contact) => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
 
 .chat-info-sidebar {
   width: 340px;
@@ -2928,6 +3085,10 @@ input:checked + .slider:before {
 
 .section-icon {
   font-size: 14px;
+  color: #64748b;
+}
+
+.theme-palette-icon {
   color: #64748b;
 }
 

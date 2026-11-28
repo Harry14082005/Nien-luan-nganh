@@ -39,6 +39,15 @@ public class User {
     @Builder.Default
     private Boolean aiSuggestionsEnabled = true;
 
+    // Cài đặt Thông báo & Quyền riêng tư (đồng bộ đa thiết bị)
+    @Column(name = "message_notifications", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private Boolean messageNotifications = true;
+
+    @Column(name = "read_receipts_enabled", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private Boolean readReceiptsEnabled = true;
+
     @Enumerated(EnumType.STRING)
     @Column(name = "user_role", nullable = false, length = 30)
     @Builder.Default

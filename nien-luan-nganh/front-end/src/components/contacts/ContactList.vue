@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ChatItem from '@/components/chat/ChatItem.vue'
 import SearchBar from '@/components/common/SearchBar.vue'
@@ -169,7 +169,6 @@ const filteredContacts = computed(() => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .contact-list-sidebar {
   display: flex;

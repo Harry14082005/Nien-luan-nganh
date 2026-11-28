@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 /**
  * =========================================================================
  * Component: MessageHistoryModal.vue
@@ -90,7 +90,6 @@ const formatDateTime = (isoString) => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .modal-backdrop {
   position: fixed;

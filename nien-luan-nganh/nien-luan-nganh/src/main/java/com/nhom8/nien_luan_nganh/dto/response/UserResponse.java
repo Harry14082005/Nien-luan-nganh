@@ -25,6 +25,8 @@ public class UserResponse {
   private String preferredLanguage;
   private Boolean autoTranslate;
   private Boolean aiSuggestionsEnabled;
+  private Boolean messageNotifications;
+  private Boolean readReceiptsEnabled;
   private UserRole role;
   private String description;
   private Boolean isBanned;

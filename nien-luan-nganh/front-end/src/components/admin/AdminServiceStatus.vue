@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="service-status-card">
     <div class="card-header">
       <div class="header-left">
@@ -80,7 +80,6 @@ const isAllOk = computed(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap');
 
 .service-status-card {
   background: #ffffff;

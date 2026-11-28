@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getRoomInviteInfo, joinRoomByInviteCode } from '@/api/room.api'
@@ -183,7 +183,6 @@ const handleAction = async () => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
 
 .join-container {
   display: flex;

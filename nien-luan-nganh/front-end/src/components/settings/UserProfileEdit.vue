@@ -2,6 +2,7 @@
 import { ref, reactive, watch } from 'vue'
 import AvatarUploadModal from '@/components/common/AvatarUploadModal.vue'
 import LanguagePicker from '@/components/common/LanguagePicker.vue'
+import ProfileInfoCard from '@/components/common/ProfileInfoCard.vue'
 import { uploadAvatar, updateProfile, getImageUrl } from '@/api/user.api'
 import { formatLanguageLabel } from '@/constants/languages'
 
@@ -285,114 +286,8 @@ watch(
       </div>
     </div>
 
-    <!-- Card 2: Thông tin cá nhân -->
-    <div class="profile-info-card">
-      <div class="info-card-header">
-        <h3>Thông tin cá nhân</h3>
-      </div>
-
-      <div class="info-list">
-        <!-- Tên người dùng -->
-        <div class="info-row">
-          <div class="info-label-group">
-            <svg
-              class="info-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M20 21v-2a4 4 0 0 0-4-4H8a4 4 0 0 0-4 4v2" />
-              <circle cx="12" cy="7" r="4" />
-            </svg>
-            <span class="info-label">Tên người dùng</span>
-          </div>
-          <div class="info-value">@{{ (user.username || user.displayName || 'user').replace(/^@/, '') }}</div>
-        </div>
-
-        <div class="divider"></div>
-
-        <!-- Giới tính -->
-        <div class="info-row">
-          <div class="info-label-group">
-            <svg
-              class="info-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <path d="M8 14s1.5 2 4 2 4-2 4-2" />
-              <line x1="9" y1="9" x2="9.01" y2="9" />
-              <line x1="15" y1="9" x2="15.01" y2="9" />
-            </svg>
-            <span class="info-label">Giới tính</span>
-          </div>
-          <div class="info-value">{{ formatGender(user.gender) }}</div>
-        </div>
-
-        <div class="divider"></div>
-
-        <!-- Tiểu sử -->
-        <div class="info-row align-top">
-          <div class="info-label-group">
-            <svg
-              class="info-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
-              <polyline points="14 2 14 8 20 8" />
-              <line x1="16" y1="13" x2="8" y2="13" />
-              <line x1="16" y1="17" x2="8" y2="17" />
-            </svg>
-            <span class="info-label">Tiểu sử</span>
-          </div>
-          <div class="info-value bio-text">{{ user.description || user.bio || 'Chưa cập nhật' }}</div>
-        </div>
-
-        <!-- Ngôn ngữ ưa thích (chỉ hiển thị ở trang Người dùng, ẩn ở Admin) -->
-        <template v-if="showLanguage">
-          <div class="divider"></div>
-          <div class="info-row">
-            <div class="info-label-group">
-              <svg
-                class="info-icon"
-                width="18"
-                height="18"
-                viewBox="0 0 24 24"
-                fill="none"
-                stroke="currentColor"
-                stroke-width="2"
-                stroke-linecap="round"
-                stroke-linejoin="round"
-              >
-                <circle cx="12" cy="12" r="10" />
-                <line x1="2" y1="12" x2="22" y2="12" />
-                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-              </svg>
-              <span class="info-label">Ngôn ngữ ưa thích</span>
-            </div>
-            <div class="info-value">{{ formatLanguage(user.preferredLanguage) }}</div>
-          </div>
-        </template>
-      </div>
-    </div>
+    <!-- Card 2: Thông tin cá nhân (tái sử dụng component ProfileInfoCard) -->
+    <ProfileInfoCard :user="user" :show-language="showLanguage" />
 
     <!-- Modal chỉnh sửa hồ sơ -->
     <div v-if="isEditing" class="modal-backdrop" @click.self="closeEditModal">
@@ -500,7 +395,6 @@ watch(
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .user-profile-container {
   display: flex;
@@ -508,7 +402,7 @@ watch(
   gap: 24px;
   font-family: 'Quicksand', sans-serif;
   width: 100%;
-  max-width: 850px;
+  max-width: 800px;
   margin: 0 auto;
   align-self: center;
 }

@@ -6,6 +6,9 @@ import * as pollApi from '@/api/poll.api'
 import * as aiSuggestionApi from '@/api/aiSuggestion.api'
 import { wsService, subscribeToRoom } from '@/services/websocket'
 import { useAuthStore } from './auth'
+import { http } from '@/api/http'
+import { resolveFileUrl } from '@/api/storage.api'
+import { DEFAULT_THEME, getThemeById } from '@/constants/chatThemes'
 
 // =============================================================================
 // ██████████████████  CÁC HÀM BỔ TRỢ DÙNG CHUNG (HELPERS)  ████████████████████
@@ -65,6 +68,23 @@ function loadRoomOverrides() {
 function saveRoomOverrides(overrides) {
   try {
     localStorage.setItem('bluespace_room_overrides', JSON.stringify(overrides))
+  } catch { }
+}
+
+function loadRoomThemes() {
+  try {
+    const raw = localStorage.getItem('bluespace_room_themes')
+    if (raw) {
+      const parsed = JSON.parse(raw)
+      if (parsed && typeof parsed === 'object') return parsed
+    }
+  } catch { }
+  return {}
+}
+
+function saveRoomThemes(themes) {
+  try {
+    localStorage.setItem('bluespace_room_themes', JSON.stringify(themes))
   } catch { }
 }
 
@@ -406,6 +426,7 @@ export const useChatStore = defineStore('chat', {
     loading: false,
     error: null,
     roomActivityOverrides: loadRoomOverrides(), // Lưu trạng thái hoạt động mới nhất của từng phòng để syncRoomsSilently không ghi đè
+    roomThemes: loadRoomThemes(), // Lưu cài đặt chủ đề giao diện (Theme & Wallpaper) theo từng phòng chat
 
     // --- [2] TIN NHẮN & PHÂN TRANG HAI CHIỀU (MESSAGES & PAGINATION) ---
     messages: [], // Danh sách tin nhắn thuộc phòng chat đang mở
@@ -1508,6 +1529,12 @@ export const useChatStore = defineStore('chat', {
         return
       }
 
+      // Xử lý gói tin broadcast đồng bộ chủ đề phòng chat realtime (ROOM_THEME_UPDATED)
+      if (message.type === 'ROOM_THEME_UPDATED' && message.roomId) {
+        this.applyServerRoomTheme(message.roomId, message.theme)
+        return
+      }
+
       // Xử lý gói tin broadcast liên quan đến phê duyệt và thành viên phòng
       if (message.type === 'ROOM_MEMBER_PENDING_ADDED' || message.type === 'ROOM_MEMBER_APPROVED' || message.type === 'ROOM_MEMBER_REMOVED') {
         this.incrementPendingVersion()
@@ -1788,8 +1815,8 @@ export const useChatStore = defineStore('chat', {
           !isMyMsg &&
           message.content &&
           (
-            lowerContent.includes('@all') ||
-            (myUname && lowerContent.includes(`@${myUname}`)) ||
+            lowerContent.includes('@\u200Ball') ||
+            (myUname && lowerContent.includes(`@\u200B${myUname}`)) ||
             (Array.isArray(message.mentionedUserIds) && myUid && message.mentionedUserIds.includes(myUid))
           )
         )
@@ -3520,6 +3547,97 @@ export const useChatStore = defineStore('chat', {
       const targetRoomId = roomId || this.activeRoomId
       if (!targetRoomId || !type || !anchorMessageId) return null
       return await aiSuggestionApi.getAiSuggestions(targetRoomId, type, anchorMessageId)
+    },
+
+    // =========================================================================
+    // ████████████  PHẦN 9: QUẢN LÝ CHỦ ĐỀ PHÒNG CHAT (THEME & WALLPAPER)  █████
+    // =========================================================================
+    parseServerTheme(rawTheme) {
+      if (!rawTheme || rawTheme === 'default') return DEFAULT_THEME
+      if (typeof rawTheme === 'object') {
+        const bg = rawTheme.rawBackgroundImage || rawTheme.backgroundImage
+        return bg ? { ...rawTheme, backgroundImage: resolveFileUrl(bg) } : rawTheme
+      }
+      const str = String(rawTheme).trim()
+      if (str.startsWith('{')) {
+        try {
+          const parsed = JSON.parse(str)
+          const rawBg = parsed.rawBackgroundImage || parsed.backgroundImage || ''
+          return {
+            ...parsed,
+            rawBackgroundImage: rawBg,
+            backgroundImage: rawBg ? resolveFileUrl(rawBg) : '',
+          }
+        } catch {
+          return DEFAULT_THEME
+        }
+      }
+      return getThemeById(str) || DEFAULT_THEME
+    },
+
+    applyServerRoomTheme(roomId, rawTheme) {
+      const rId = String(roomId || '')
+      if (!rId) return
+      const parsed = this.parseServerTheme(rawTheme)
+      this.roomThemes = {
+        ...this.roomThemes,
+        [rId]: parsed,
+      }
+      const idx = this.rooms.findIndex((r) => String(r.roomId) === rId)
+      if (idx !== -1) {
+        this.rooms[idx] = { ...this.rooms[idx], theme: typeof rawTheme === 'string' ? rawTheme : (parsed.id || 'default') }
+      }
+      saveRoomThemes(this.roomThemes)
+    },
+
+    getRoomTheme(roomId) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId) return DEFAULT_THEME
+      const room = this.rooms.find((r) => String(r.roomId) === rId)
+      if (room?.theme) {
+        return this.parseServerTheme(room.theme)
+      }
+      return this.roomThemes[rId] || DEFAULT_THEME
+    },
+
+    async setRoomTheme(roomId, theme, { syncServer = true } = {}) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId || !theme) return
+
+      const serializedTheme =
+        theme.type === 'custom_image'
+          ? JSON.stringify({
+            ...theme,
+            backgroundImage: theme.rawBackgroundImage || theme.backgroundImage,
+          })
+          : theme.id || 'default'
+
+      this.roomThemes = {
+        ...this.roomThemes,
+        [rId]: theme,
+      }
+      const idx = this.rooms.findIndex((r) => String(r.roomId) === rId)
+      if (idx !== -1) {
+        this.rooms[idx] = { ...this.rooms[idx], theme: serializedTheme }
+      }
+      saveRoomThemes(this.roomThemes)
+
+      if (syncServer && !['1', '2', '3'].includes(rId)) {
+        try {
+          await http.put(`/rooms/${rId}/theme`, {
+            theme: serializedTheme,
+            themeName: theme.name || '',
+          })
+        } catch (err) {
+          console.error('Lỗi lưu chủ đề phòng lên server:', err)
+        }
+      }
+    },
+
+    async resetRoomTheme(roomId) {
+      const rId = String(roomId || this.activeRoomId || '')
+      if (!rId) return
+      await this.setRoomTheme(rId, DEFAULT_THEME, { syncServer: true })
     },
   },
 })

@@ -35,6 +35,7 @@ import MediaLightboxModal from '@/components/chat/MediaLightboxModal.vue'
 import ContactProfileCard from '@/components/contacts/ContactProfileCard.vue'
 import { initGlobalWebSocket } from '@/services/websocket'
 import { getRoomMembers } from '@/api/room.api'
+import { http } from '@/api/http'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { resolveFileUrl } from '@/api/storage.api';
 import {
@@ -47,6 +48,7 @@ import {
   resolveMessageAiIntents,
 } from '@/utils/intent-detection'
 import { enqueueAutoTranslate } from '@/utils/autoTranslateQueue'
+import { generateThemeCssVars } from '@/constants/chatThemes'
 
 // =============================================================================
 // ███  PHẦN 1: KHỞI TẠO STORE, SIDEBAR PHẢI, TÌM KIẾM & MODAL (REMINDER)  █████
@@ -134,12 +136,16 @@ const handleRoomSelected = () => {
 // [RESPONSIVE] Vuốt ngang xếp tầng 3 lớp thống nhất & mượt mà (ChatList -> ChatView -> InfoSidebar)
 const swipeOffsetX = ref(0)
 const infoSwipeOffsetX = ref(0)
+const infoRevealOffsetX = ref(0) // Kéo từ phải sang trái để kéo dần InfoSidebar lớp 3 vào theo ngón tay
+const isPeekingInfoSidebar = ref(false)
 const isSwiping = ref(false)
 let touchStartX = 0
 let touchStartY = 0
 let swipeLocked = false
+let swipeIgnored = false
 
 const handleChatTouchStart = (e) => {
+  swipeIgnored = true
   // [RESPONSIVE] Tắt vuốt ngang khi đang mở Xem trước file (để người dùng vuốt ngang xem nội dung file bình thường)
   if (!isMobile.value || !isMobileChatOpen.value || activePreviewFile.value || !e.touches?.length) return
   // [RESPONSIVE] Tắt swipe xếp tầng khi đang mở bất kỳ popup/modal/emoji nào hoặc chạm vào vùng pending-files-bar / input
@@ -149,16 +155,19 @@ const handleChatTouchStart = (e) => {
   ) {
     return
   }
+  swipeIgnored = false
   touchStartX = e.touches[0].clientX
   touchStartY = e.touches[0].clientY
   swipeLocked = false
   isSwiping.value = false
   swipeOffsetX.value = 0
   infoSwipeOffsetX.value = 0
+  infoRevealOffsetX.value = 0
+  isPeekingInfoSidebar.value = false
 }
 
 const handleChatTouchMove = (e) => {
-  if (!isMobile.value || !isMobileChatOpen.value || !e.touches?.length) return
+  if (swipeIgnored || !isMobile.value || !isMobileChatOpen.value || !e.touches?.length) return
   const dx = e.touches[0].clientX - touchStartX
   const dy = e.touches[0].clientY - touchStartY
 
@@ -177,17 +186,21 @@ const handleChatTouchMove = (e) => {
   const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
 
   if (hasLayer3Open) {
-    // Lớp 3 (InfoSidebar / FilePreview / Search) đang mở: kéo sang phải để trượt đóng lớp 3, quay về ChatView lớp 2
-    infoSwipeOffsetX.value = dx > 0 ? Math.min(dx, window.innerWidth) : 0
+    // Lớp 3 (InfoSidebar / Search) đang mở: kéo sang phải để trượt đóng lớp 3, quay về ChatView lớp 2
+    infoSwipeOffsetX.value = dx > 0 ? Math.min(dx * 0.9, window.innerWidth) : 0
     return
   }
 
   if (dx > 0) {
     // Lớp 2 (ChatView): kéo sang phải trượt lộ ChatList lớp 1
-    swipeOffsetX.value = Math.min(dx, window.innerWidth)
+    isPeekingInfoSidebar.value = false
+    infoRevealOffsetX.value = 0
+    swipeOffsetX.value = Math.min(dx * 0.9, window.innerWidth)
   } else {
-    // Kéo sang trái: hiệu ứng dây thun nhẹ chuẩn bị mở lớp 3 (InfoSidebar)
-    swipeOffsetX.value = Math.max(dx * 0.22, -48)
+    // Kéo từ phải sang trái: hiện dần lớp 3 (InfoSidebar) trượt theo ngón tay với độ nặng dây thun nhẹ
+    swipeOffsetX.value = 0
+    isPeekingInfoSidebar.value = true
+    infoRevealOffsetX.value = Math.max(dx * 0.82, -window.innerWidth)
   }
 }
 
@@ -195,9 +208,11 @@ const handleChatTouchEnd = () => {
   if (!isSwiping.value) return
   const chatOffset = swipeOffsetX.value
   const infoOffset = infoSwipeOffsetX.value
+  const revealOffset = infoRevealOffsetX.value
   isSwiping.value = false
   swipeOffsetX.value = 0
   infoSwipeOffsetX.value = 0
+  infoRevealOffsetX.value = 0
 
   if (activePreviewFile.value) {
     if (infoOffset > 80) handleCloseFilePreview()
@@ -212,10 +227,16 @@ const handleChatTouchEnd = () => {
     return
   }
 
+  if (isPeekingInfoSidebar.value) {
+    isPeekingInfoSidebar.value = false
+    if (revealOffset < -85) {
+      isInfoSidebarOpen.value = true
+    }
+    return
+  }
+
   if (chatOffset > 85) {
     handleMobileBackToList()
-  } else if (chatOffset < -28) {
-    isInfoSidebarOpen.value = true
   }
 }
 
@@ -229,8 +250,17 @@ const mobileChatViewStyle = computed(() => {
 })
 
 const mobileInfoSidebarStyle = computed(() => {
-  const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
-  if (!isMobile.value || !hasLayer3Open || infoSwipeOffsetX.value === 0) return {}
+  if (!isMobile.value) return {}
+  // Đang kéo từ phải sang trái để mở dần InfoSidebar
+  if (isPeekingInfoSidebar.value && !isInfoSidebarOpen.value) {
+    return {
+      transform: `translateX(calc(100% + ${infoRevealOffsetX.value}px))`,
+      transition: 'none',
+      animation: 'none',
+    }
+  }
+  const hasLayer3Open = isInfoSidebarOpen.value || showSearchBar.value
+  if (!hasLayer3Open || infoSwipeOffsetX.value === 0) return {}
   return {
     transform: `translateX(${infoSwipeOffsetX.value}px)`,
     transition: isSwiping.value ? 'none' : undefined,
@@ -244,6 +274,14 @@ const handleJumpFromSearch = (messageId) => {
   }
   handleScrollToMessage(messageId)
 }
+
+// Quản lý chủ đề giao diện (Theme & Wallpaper) cho phòng chat hiện tại
+const currentRoomTheme = computed(() => {
+  return chatStore.getRoomTheme(chatStore.activeRoomId)
+})
+const themeCssVars = computed(() => {
+  return generateThemeCssVars(currentRoomTheme.value)
+})
 
 // Quản lý tìm kiếm tin nhắn trong phòng (In-Room Message Search)
 const showSearchBar = ref(false)
@@ -839,8 +877,19 @@ const handleCloseInfo = () => {
   localStorage.setItem('isChatInfoSidebarOpen', 'false')
 }
 
-const handleMuteNotification = (isMuted) => {
+const handleMuteNotification = async (isMuted) => {
   isNotificationMuted.value = isMuted
+  const roomId = chatStore.activeRoomId
+  if (!roomId) return
+  try {
+    await http.put(`/rooms/${roomId}/mute`, null, { params: { muted: isMuted } })
+    const idx = chatStore.rooms.findIndex((r) => String(r.roomId) === String(roomId))
+    if (idx !== -1) {
+      chatStore.rooms[idx] = { ...chatStore.rooms[idx], isMuted, muted: isMuted }
+    }
+  } catch (err) {
+    console.error('Lỗi cập nhật tắt/bật thông báo phòng:', err)
+  }
 }
 
 const handleGlobalKeyDown = (e) => {
@@ -1418,6 +1467,8 @@ const getMessageReceiptInfo = (msg, idx) => {
   const msgIdStr = String(msg.messageId)
   const indexMap = messageIndexById.value
   const others = otherRoomMembers.value
+  // Quyền riêng tư 2 chiều: nếu mình tắt "Hiển thị đã xem" thì cũng không thấy ai đã xem tin nhắn của mình
+  const canShowReadReceipts = authStore.user?.readReceiptsEnabled !== false
 
   // Trường hợp 1: Đây là tin nhắn mới nhất do chính mình gửi
   if (lastMyMessageId.value && msgIdStr === lastMyMessageId.value) {
@@ -1439,7 +1490,7 @@ const getMessageReceiptInfo = (msg, idx) => {
       const readIdx = readId && indexMap.has(readId) ? indexMap.get(readId) : -1
       const delivIdx = delivId && indexMap.has(delivId) ? indexMap.get(delivId) : -1
 
-      const hasRead = readId === msgIdStr || readIdx >= idx
+      const hasRead = canShowReadReceipts && (readId === msgIdStr || readIdx >= idx)
       const hasDelivered = hasRead || delivId === msgIdStr || delivIdx >= idx
 
       if (hasRead) {
@@ -1475,7 +1526,7 @@ const getMessageReceiptInfo = (msg, idx) => {
   }
 
   // Trường hợp 2: Các tin nhắn cũ hơn của mình mà có người dừng mốc đọc ngay tại tin nhắn đó
-  if (isMyMessage(msg) && others.length > 0) {
+  if (canShowReadReceipts && isMyMessage(msg) && others.length > 0) {
     const parkedReaders = others.filter(
       (member) => member.lastReadMessageId && String(member.lastReadMessageId) === msgIdStr,
     )
@@ -1899,6 +1950,11 @@ const handleNavigateFromQuery = async (query) => {
 
   if (!targetRoomId) return false
 
+  // [RESPONSIVE] Mở sẵn khung chat trên Mobile khi nhảy từ thông báo / poll / lịch hẹn
+  if (isMobile.value) {
+    isMobileChatOpen.value = true
+  }
+
   // 1. Chuyển sang đúng phòng chat nếu chưa ở phòng đó
   if (String(chatStore.activeRoomId) !== targetRoomId) {
     await chatStore.selectRoom(targetRoomId)
@@ -2099,7 +2155,16 @@ watch(
       @touchmove.passive="handleChatTouchMove"
       @touchend="handleChatTouchEnd"
     >
-      <div v-if="chatStore.activeRoomId && chatStore.activeRoom" class="chat-main-area">
+      <div
+        v-if="chatStore.activeRoomId && chatStore.activeRoom"
+        class="chat-main-area"
+        :class="{
+          'has-custom-theme': currentRoomTheme?.id !== 'default',
+          'has-custom-wallpaper': Boolean(currentRoomTheme?.backgroundImage),
+          'is-dark-theme': Boolean(currentRoomTheme?.isDark)
+        }"
+        :style="themeCssVars"
+      >
         <ChatHeader
           :RoomName="chatStore.activeRoom?.roomName || 'Cuộc trò chuyện'"
           :avatarUrl="chatStore.activeRoom?.roomAvatarURL || chatStore.activeRoom?.avatarUrl"
@@ -2179,7 +2244,7 @@ watch(
             >
               <div class="system-message-badge chat-event-pill">
                 <font-awesome-icon
-                  v-if="!isGroupChangeSystemMessage(msg)"
+                  v-if="!isGroupChangeSystemMessage(msg) && !String(msg?.content || '').toLowerCase().includes('chủ đề')"
                   :icon="getSystemMessageIcon(msg)"
                   class="event-pin-icon"
                 />
@@ -2404,8 +2469,9 @@ watch(
       <!-- Sidebar Thông tin phòng chat bên phải (Chat Info Sidebar phong cách Zalo PC / Telegram) -->
       <Transition name="search-drawer">
         <ChatInfoSidebar
-          v-if="isInfoSidebarOpen"
-          :style="mobileInfoSidebarStyle"
+          v-if="isInfoSidebarOpen || isPeekingInfoSidebar"
+          :class="{ 'has-custom-theme': currentRoomTheme?.id !== 'default' }"
+          :style="[themeCssVars, mobileInfoSidebarStyle]"
           :room="chatStore.activeRoom || {}"
           :members="chatStore.activeRoomMembers"
           :media-data="roomMediaData"
@@ -2554,6 +2620,557 @@ watch(
   height: 100%;
   position: relative;
   overflow: hidden;
+  background: var(--chat-theme-bg, #f8f9fd);
+  background-size: cover;
+  background-position: center center;
+  background-repeat: no-repeat;
+  background-attachment: fixed;
+  transition: background 0.3s ease;
+}
+
+.chat-main-area::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: var(--chat-theme-overlay, transparent);
+  pointer-events: none;
+  z-index: 0;
+  transition: background 0.3s ease;
+}
+
+.chat-main-area > * {
+  position: relative;
+  z-index: 1;
+}
+
+.chat-main-area .chat-body {
+  background: transparent !important;
+}
+
+/* =========================================================================
+   THEME STYLES CHO KHUNG CHAT (GRADIENT & WALLPAPER & CONTRAST)
+   ========================================================================= */
+/* Header themed */
+.chat-main-area :deep(.chatheader) {
+  background-color: var(--chat-header-bg, rgba(255, 255, 255, 0.95)) !important;
+  backdrop-filter: blur(12px);
+  transition: background-color 0.25s ease;
+}
+
+.chat-main-area.is-dark-theme :deep(.RoomName) {
+  color: var(--chat-header-text, #f8fafc) !important;
+}
+
+.chat-main-area.is-dark-theme :deep(.StatusRoom) {
+  color: var(--chat-header-subtext, rgba(255, 255, 255, 0.75)) !important;
+}
+
+/* Sent message bubble themed */
+.chat-main-area :deep(.message--SendTo) {
+  background: var(--chat-send-bubble-bg, #4b7bec) !important;
+  color: var(--chat-send-bubble-text, #ffffff) !important;
+  border: none !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.12);
+}
+
+/* Received message bubble themed */
+.chat-main-area.has-custom-wallpaper :deep(.message:not(.message--SendTo)),
+.chat-main-area.is-dark-theme :deep(.message:not(.message--SendTo)) {
+  background: var(--chat-recv-bubble-bg, #ffffff) !important;
+  color: var(--chat-recv-bubble-text, #1e293b) !important;
+  border-color: var(--chat-recv-bubble-border, #e6eaf2) !important;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+}
+
+/* Reply quote */
+.chat-main-area :deep(.message-bubble-group--default .replied-quote-box) {
+  border-left-color: var(--chat-theme-accent, #4b7bec);
+}
+
+.chat-main-area :deep(.replied-user-name) {
+  color: var(--chat-theme-accent, #4b7bec);
+}
+
+/* Input area themed */
+.chat-main-area :deep(.input_area) {
+  background-color: var(--chat-input-bg, #ffffff) !important;
+  border-color: var(--chat-input-border, #e6eaf2) !important;
+  backdrop-filter: blur(12px);
+  transition: all 0.25s ease;
+}
+
+.chat-main-area :deep(.input_area:focus-within) {
+  border-color: var(--chat-theme-accent, #4b7bec) !important;
+  box-shadow: 0 0 0 3px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+}
+
+.chat-main-area :deep(#paperPlane) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+}
+
+.chat-main-area :deep(#paperPlane:hover) {
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.18)) !important;
+}
+
+.chat-main-area :deep(.icon_input:hover),
+.chat-main-area :deep(.icon_input.active) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.18)) !important;
+}
+
+/* Áp dụng --chat-input-icon-color cho tất cả theme có custom theme
+   (bao gồm cả 2 theme tím: isDark=false hoặc inputBg sáng) */
+.chat-main-area.has-custom-theme :deep(.icon_input) {
+  color: var(--chat-input-icon-color, #64748b) !important;
+}
+
+.chat-main-area.has-custom-theme :deep(#paperPlane) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+}
+
+/* Đảm bảo chữ trong ô textarea đọc rõ nếu inputBg sáng */
+.chat-main-area.has-custom-theme :deep(.input_area textarea) {
+  color: #1e293b !important;
+}
+.chat-main-area.has-custom-theme :deep(.input_area textarea::placeholder) {
+  color: #94a3b8 !important;
+}
+.chat-main-area.is-dark-theme :deep(.input_area textarea) {
+  color: #f8fafc !important;
+}
+.chat-main-area.is-dark-theme :deep(.input_area textarea::placeholder) {
+  color: rgba(255, 255, 255, 0.5) !important;
+}
+
+/* Sender name, Time, Receipt & System Event Pill on themed backgrounds */
+.chat-main-area.has-custom-theme :deep(.sender) {
+  display: inline-block;
+  width: fit-content;
+  padding: 2px 9px;
+  margin-bottom: 4px;
+  border-radius: 10px;
+  font-size: 11.5px;
+  font-weight: 700;
+  /* Mặc định trên nền sáng: màu chủ đạo có tone sẫm màu của theme */
+  color: var(--chat-theme-accent-dark, #0f172a) !important;
+  background-color: rgba(255, 255, 255, 0.75);
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  backdrop-filter: blur(6px);
+  text-shadow: none;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.chat-main-area.is-dark-theme :deep(.sender) {
+  color: #ffffff !important;
+  background-color: rgba(15, 23, 42, 0.45);
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+}
+
+.chat-main-area.has-custom-theme :deep(.time),
+.chat-main-area.has-custom-theme :deep(.edited-badge) {
+  color: #ffffff !important;
+  background-color: rgba(15, 23, 42, 0.32);
+  padding: 1px 7px;
+  border-radius: 8px;
+  backdrop-filter: blur(4px);
+  font-weight: 600;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+}
+
+.chat-main-area.has-custom-theme :deep(.receipt-text-status) {
+  color: #ffffff !important;
+  background-color: rgba(15, 23, 42, 0.34);
+  padding: 2px 8px;
+  border-radius: 10px;
+  backdrop-filter: blur(4px);
+}
+
+.chat-main-area.has-custom-theme :deep(.chat-event-pill) {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  color: #1e293b !important;
+  border: 1px solid rgba(255, 255, 255, 0.6);
+  border-radius: 14px;
+  padding: 4px 14px;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+/* Icon thông báo hệ thống chuyển sang màu chủ đạo trầm/tối của theme để dễ nhìn, không chói gắt */
+.chat-main-area.has-custom-theme :deep(.event-pin-icon) {
+  color: var(--chat-theme-accent-dark, var(--chat-theme-accent, #1d4ed8)) !important;
+}
+
+.chat-main-area.is-dark-theme :deep(.event-pin-icon) {
+  color: var(--chat-theme-accent, #93c5fd) !important;
+}
+
+.chat-main-area.is-dark-theme :deep(.chat-event-pill) {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  color: #f1f5f9 !important;
+  border: 1px solid rgba(255, 255, 255, 0.14);
+}
+
+/* Date Divider Pill themed */
+.chat-main-area.has-custom-theme :deep(.chat-time-divider-pill) {
+  background-color: rgba(255, 255, 255, 0.88) !important;
+  color: #1e293b !important;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
+  backdrop-filter: blur(8px);
+}
+
+.chat-main-area.is-dark-theme :deep(.chat-time-divider-pill) {
+  background-color: rgba(15, 23, 42, 0.72) !important;
+  color: #cbd5e1 !important;
+  border: 1px solid rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Scroll bottom button themed */
+.chat-main-area :deep(.scroll-bottom-btn),
+.scroll-bottom-btn {
+  background-color: var(--chat-theme-accent, #4b7bec) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.25) !important;
+  box-shadow: 0 4px 14px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.35)) !important;
+}
+
+/* =========================================================================
+   ĐỒNG BỘ MÀU NỔI THEME CHO PINNED MESSAGE, LỊCH HẸN & BÌNH CHỌN
+   Chuyển các thành phần có màu xanh chủ đạo mặc định sang var(--chat-theme-accent)
+   ========================================================================= */
+
+/* 1. Tin nhắn đã ghim (PinnedMessage) */
+.chat-main-area.has-custom-theme :deep(.pinned-container) {
+  position: relative !important;
+  z-index: 100 !important;
+  background: var(--chat-header-bg, rgba(255, 255, 255, 0.95)) !important;
+  border-bottom: 1px solid var(--chat-header-border, rgba(0, 0, 0, 0.08)) !important;
+  backdrop-filter: blur(12px);
+}
+.chat-main-area.is-dark-theme :deep(.pinned-container) {
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pinned-container .chatheader) {
+  background-color: transparent !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-icon-badge) {
+  background: var(--chat-theme-accent, #4b7bec) !important;
+  box-shadow: 0 2px 8px var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.28)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-label-title) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-count-badge) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+  border-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.3)) !important;
+}
+
+/* Nút bấm & badge số ghim trên thanh ghim */
+.chat-main-area.has-custom-theme :deep(.pin-extra-circle) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.16)) !important;
+  border-color: var(--chat-theme-accent, #93c5fd) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-extra-circle:hover) {
+  color: #ffffff !important;
+  background-color: var(--chat-theme-accent, #2563eb) !important;
+  border-color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-action-btn--active) {
+  background-color: var(--chat-theme-accent, #2563eb) !important;
+  border-color: var(--chat-theme-accent, #2563eb) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px var(--chat-theme-accent-glow, rgba(37, 99, 235, 0.3)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-action-btn:hover) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+  border-color: var(--chat-theme-accent, #93c5fd) !important;
+  background-color: var(--chat-theme-accent-glow, #eff6ff) !important;
+}
+.chat-main-area.has-custom-theme :deep(.pin-action-btn--unpin:hover) {
+  color: #dc2626 !important;
+  border-color: #fca5a5 !important;
+  background-color: #fef2f2 !important;
+}
+
+/* Dropdown danh sách tin nhắn đã ghim */
+.chat-main-area :deep(.pinned-dropdown) {
+  z-index: 25 !important;
+}
+.chat-main-area.has-custom-theme :deep(.pinned-dropdown) {
+  border-color: var(--chat-header-border, #dbe4f3) !important;
+  box-shadow: 0 16px 36px rgba(15, 37, 71, 0.16), 0 2px 10px rgba(15, 37, 71, 0.06) !important;
+}
+.chat-main-area.has-custom-theme :deep(.dropdown-thumbtack-circle) {
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.18)) !important;
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.dropdown-count-pill) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+  border-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.3)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.dropdown-collapse-btn) {
+  color: var(--chat-theme-accent, #3b66d4) !important;
+}
+.chat-main-area.has-custom-theme :deep(.dropdown-collapse-btn:hover) {
+  background-color: var(--chat-theme-accent-glow, #eff6ff) !important;
+  border-color: var(--chat-theme-accent, #93c5fd) !important;
+}
+.chat-main-area.has-custom-theme :deep(.item-badge) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.item-badge-active) {
+  background-color: var(--chat-theme-accent, #2563eb) !important;
+  color: #ffffff !important;
+  box-shadow: 0 2px 6px var(--chat-theme-accent-glow, rgba(37, 99, 235, 0.28)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.dropdown-item-active) {
+  background: linear-gradient(90deg, var(--chat-theme-accent-glow, rgba(37, 99, 235, 0.12)) 0%, rgba(255, 255, 255, 0.8) 100%) !important;
+  border-left-color: var(--chat-theme-accent, #2563eb) !important;
+  border-color: var(--chat-theme-accent-glow, #bfdbfe) !important;
+}
+.chat-main-area.has-custom-theme :deep(.active-viewing-pill) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+  background-color: var(--chat-theme-accent-glow, #dbeafe) !important;
+  border-color: var(--chat-theme-accent-glow, #bfdbfe) !important;
+}
+
+/* Nội dung văn bản và tên người gửi trong thanh ghim */
+.chat-main-area.is-dark-theme :deep(.pin-sender-name),
+.chat-main-area.is-dark-theme :deep(.pin-text-content),
+.chat-main-area.is-dark-theme :deep(.pin-colon) {
+  color: #f1f5f9 !important;
+}
+.chat-main-area.is-dark-theme :deep(.pin-text-content) {
+  color: #cbd5e1 !important;
+}
+.chat-main-area.is-dark-theme :deep(.left-header:hover) {
+  background-color: rgba(255, 255, 255, 0.08) !important;
+}
+.chat-main-area.is-dark-theme :deep(.pin-action-btn) {
+  background-color: rgba(255, 255, 255, 0.12) !important;
+  border-color: rgba(255, 255, 255, 0.18) !important;
+  color: #f1f5f9 !important;
+}
+.chat-main-area.is-dark-theme :deep(.pin-action-btn:hover) {
+  background-color: rgba(255, 255, 255, 0.22) !important;
+}
+.chat-main-area.is-dark-theme :deep(.pin-action-btn--close:hover) {
+  background-color: #ef4444 !important;
+  border-color: #ef4444 !important;
+  color: #ffffff !important;
+}
+.chat-main-area.is-dark-theme :deep(.pinned-dropdown) {
+  background-color: #1e293b !important;
+  border-color: rgba(255, 255, 255, 0.12) !important;
+  box-shadow: 0 16px 36px rgba(0, 0, 0, 0.45) !important;
+}
+.chat-main-area.is-dark-theme :deep(.dropdown-header) {
+  background: #0f172a !important;
+  border-bottom-color: rgba(255, 255, 255, 0.1) !important;
+}
+.chat-main-area.is-dark-theme :deep(.dropdown-title),
+.chat-main-area.is-dark-theme :deep(.item-sender) {
+  color: #f8fafc !important;
+}
+.chat-main-area.is-dark-theme :deep(.item-content) {
+  color: #cbd5e1 !important;
+}
+.chat-main-area.is-dark-theme :deep(.dropdown-item:hover) {
+  background-color: rgba(255, 255, 255, 0.06) !important;
+}
+.chat-main-area.is-dark-theme :deep(.dropdown-item-active) {
+  background: linear-gradient(90deg, var(--chat-theme-accent-glow, rgba(37, 99, 235, 0.2)) 0%, rgba(30, 41, 59, 0.9) 100%) !important;
+  border-left-color: var(--chat-theme-accent, #2563eb) !important;
+}
+
+/* 2. Lịch hẹn & Nhắc hẹn (ReminderMessageCard) */
+.chat-main-area.has-custom-theme :deep(.rem-leaf-month) {
+  background: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.rem-leaf-day) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.rem-time-row) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.rem-banner-left) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+}
+.chat-main-area.has-custom-theme :deep(.count-ok) {
+  color: var(--chat-theme-accent, #059669) !important;
+}
+.chat-main-area.has-custom-theme :deep(.rem-rsvp-counts),
+.chat-main-area.has-custom-theme :deep(.rem-rsvp-summary:hover .rem-rsvp-counts) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.btn-view-detail) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+
+/* 3. Cuộc bình chọn (PollMessageCard) */
+.chat-main-area.has-custom-theme :deep(.poll-banner-left) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+}
+.chat-main-area.has-custom-theme :deep(.poll-question:hover) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.poll-status-pill:not(.pill-closed)) {
+  color: var(--chat-theme-accent, #1d4ed8) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.option-checkbox.checked) {
+  background: var(--chat-theme-accent, #2563eb) !important;
+  border-color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.poll-option-row--selected) {
+  border-color: var(--chat-theme-accent, #3b82f6) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.12)) !important;
+}
+.chat-main-area.has-custom-theme :deep(.poll-progress-bg--voted) {
+  background: var(--chat-theme-accent, #bfdbfe) !important;
+  opacity: 0.25 !important;
+}
+.chat-main-area.has-custom-theme :deep(.btn-confirm-add) {
+  background: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.btn-trigger-add) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.btn-view-all-opts) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.poll-voter-summary-inline:hover),
+.chat-main-area.has-custom-theme :deep(.poll-voter-summary-bar:hover .poll-voter-counts) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+.chat-main-area.has-custom-theme :deep(.btn-poll-detail),
+.chat-main-area.has-custom-theme :deep(.btn-detail-link) {
+  color: var(--chat-theme-accent, #2563eb) !important;
+}
+
+/* 4. Thanh công cụ thao tác khi hover vào tin nhắn (Message hover action toolbar) */
+.chat-main-area.has-custom-theme :deep(.message-actions) {
+  background: rgba(255, 255, 255, 0.92) !important;
+  backdrop-filter: blur(8px);
+  padding: 2px 5px !important;
+  border-radius: 999px !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12), 0 0 0 1px rgba(255, 255, 255, 0.6) !important;
+  gap: 3px !important;
+}
+
+.chat-main-area.is-dark-theme :deep(.message-actions) {
+  background: rgba(30, 41, 59, 0.88) !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3), 0 0 0 1px rgba(255, 255, 255, 0.12) !important;
+}
+
+/* Mobile: nút dịch hình tròn bằng chiều cao tin nhắn 1 dòng, nền mờ nhẹ hòa vào theme */
+@media (max-width: 767px) {
+  .chat-main-area.has-custom-theme :deep(.message-actions) {
+    background: rgba(255, 255, 255, 0.42) !important;
+    backdrop-filter: blur(6px);
+    -webkit-backdrop-filter: blur(6px);
+    padding: 0 !important;
+    width: 26px !important;
+    height: 26px !important;
+    border-radius: 50% !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08) !important;
+  }
+
+  .chat-main-area.is-dark-theme :deep(.message-actions) {
+    background: rgba(15, 23, 42, 0.42) !important;
+    box-shadow: 0 1px 4px rgba(0, 0, 0, 0.22) !important;
+  }
+
+  .system-message-badge.chat-event-pill {
+    font-size: 11px !important;
+    padding: 4px 10px !important;
+    line-height: 1.35 !important;
+  }
+}
+
+/* Icon khi chưa hover: có màu tương phản rõ ràng (#475569 trên nền sáng, #cbd5e1 trên nền tối) */
+.chat-main-area.has-custom-theme :deep(.action-btn) {
+  color: #475569 !important;
+  transition: all 0.15s ease;
+}
+
+.chat-main-area.is-dark-theme :deep(.action-btn) {
+  color: #cbd5e1 !important;
+}
+
+/* Khi hover từng icon: đổi sang màu theme nổi bật */
+.chat-main-area.has-custom-theme :deep(.action-btn:hover),
+.chat-main-area.has-custom-theme :deep(.action-btn.active) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+  background-color: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.18)) !important;
+}
+
+.chat-main-area.has-custom-theme :deep(.pin-btn.is-pinned) {
+  color: var(--chat-theme-accent, #4b7bec) !important;
+}
+
+/* =========================================================================
+   5. ĐỒNG BỘ MÀU XANH Ở CHAT INFO SIDEBAR THEO THEME
+   ========================================================================= */
+.chat-info-sidebar.has-custom-theme {
+  --sidebar-accent: var(--chat-theme-accent, #2563eb);
+  --sidebar-accent-glow: var(--chat-theme-accent-glow, rgba(75, 123, 236, 0.15));
+}
+.chat-info-sidebar.has-custom-theme .subview-header-left:hover .btn-back,
+.chat-info-sidebar.has-custom-theme .subview-header-left:hover .subview-title h3 {
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .btn-back:hover {
+  background-color: var(--sidebar-accent-glow) !important;
+}
+.chat-info-sidebar.has-custom-theme .room-name-inline-input {
+  border-color: var(--sidebar-accent) !important;
+  box-shadow: 0 0 0 2px var(--sidebar-accent-glow) !important;
+}
+.chat-info-sidebar.has-custom-theme .edit-mini-btn.btn-save {
+  background-color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .quick-action-item.active .quick-action-circle {
+  background-color: var(--sidebar-accent-glow) !important;
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .quick-action-item.active .quick-action-label {
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .subview-member-search-box:focus-within {
+  border-color: var(--sidebar-accent) !important;
+  box-shadow: 0 0 0 3px var(--sidebar-accent-glow) !important;
+}
+.chat-info-sidebar.has-custom-theme .rem-mini-month {
+  background: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .rem-mini-day {
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .file-action-btn:hover {
+  background-color: var(--sidebar-accent-glow) !important;
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .pending-count-pill,
+.chat-info-sidebar.has-custom-theme .pending-box-badge {
+  background-color: var(--sidebar-accent-glow) !important;
+  color: var(--sidebar-accent) !important;
+  border-color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .btn-approve-pending,
+.chat-info-sidebar.has-custom-theme .btn-approve-icon {
+  background-color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme .btn-member-more:hover {
+  background-color: var(--sidebar-accent-glow) !important;
+  color: var(--sidebar-accent) !important;
+}
+.chat-info-sidebar.has-custom-theme input[type="checkbox"]:checked {
+  accent-color: var(--sidebar-accent) !important;
 }
 
 .chat-empty-area {
@@ -2652,15 +3269,23 @@ watch(
     top: 0;
     right: 0;
     bottom: 0;
-    z-index: 40;
+    z-index: 150 !important;
     box-shadow: -4px 0 20px rgba(15, 23, 42, 0.14);
   }
 }
 
-/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ thanh danh sách phòng bên trái */
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ thanh danh sách phòng bên trái & mở full FilePreviewSidebar */
 @media (max-width: 1024px) {
   .app-container {
     grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+
+  .chat-view :deep(.file-preview-sidebar) {
+    position: fixed !important;
+    inset: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    z-index: 200 !important;
   }
 }
 
@@ -2746,13 +3371,13 @@ watch(
     touch-action: pan-y;
   }
 
-  /* [RESPONSIVE] Lớp 3 (z-index: 15): ChatInfoSidebar xếp tầng thống nhất với ChatView */
+  /* [RESPONSIVE] Lớp 3 (z-index: 150): ChatInfoSidebar nằm trên toàn bộ thành phần khung chat (kể cả ghim & nút cuộn) */
   .chat-view :deep(.chat-info-sidebar),
   .chat-view :deep(.search-sidebar),
   .chat-view :deep(.file-preview-sidebar) {
     position: absolute;
     inset: 0;
-    z-index: 15;
+    z-index: 150 !important;
     width: 100% !important;
     max-width: 100% !important;
     box-shadow: -8px 0 28px rgba(15, 23, 42, 0.2);

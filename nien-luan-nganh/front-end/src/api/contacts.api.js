@@ -90,11 +90,15 @@ export function toContact(friendship) {
     id: u.userId, // dùng userId để chọn item và tạo phòng chat
     friendshipId: friendship.friendshipId,
     name: u.username,
+    username: u.username,
     role: u.email || u.phoneNumber || '', // API không có chức danh nghề nghiệp
     avatar: resolveFileUrl(u.avatarUrl || ''),
     online,
     statusText: online ? 'Đang hoạt động' : formatLastSeen(u.lastSeenAt),
     bio: u.description || '',
+    description: u.description || '',
+    gender: u.gender || '',
+    preferredLanguage: u.preferredLanguage || '',
     isFriend: true,
   }
 }

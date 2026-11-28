@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { computed } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useNotificationStore } from '@/stores/notification'
@@ -234,7 +234,6 @@ const handleScroll = (e) => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700&display=swap');
 
 /* Backdrop mờ nhẹ */
 .notification-backdrop {
@@ -263,56 +262,6 @@ const handleScroll = (e) => {
   font-family: 'Quicksand', sans-serif;
   box-sizing: border-box;
   overflow: hidden;
-}
-
-/* [RESPONSIVE] Mobile (<= 767px): canh giữa màn hình, cố định chiều cao giữa các tab, hiện mờ bounce siêu nhẹ */
-@media (max-width: 767px) {
-  .notification-popover-dropdown {
-    top: calc((100dvh - var(--nav-height-mobile, 58px)) / 2);
-    left: 50%;
-    right: auto;
-    transform: translate(-50%, -50%) scale(1);
-    width: 92vw;
-    max-width: 380px;
-    height: min(460px, calc(100dvh - var(--nav-height-mobile, 58px) - 36px));
-    max-height: calc(100dvh - var(--nav-height-mobile, 58px) - 36px);
-  }
-
-  .dropdown-slide-enter-active,
-  .dropdown-slide-leave-active {
-    transition:
-      opacity 0.18s ease,
-      transform 0.22s cubic-bezier(0.34, 1.35, 0.64, 1);
-  }
-
-  .dropdown-slide-enter-from,
-  .dropdown-slide-leave-to {
-    opacity: 0;
-    transform: translate(-50%, -50%) scale(0.95) !important;
-  }
-
-  .namePage {
-    padding: 12px 14px 8px 14px;
-    gap: 8px;
-    flex-wrap: wrap;
-  }
-
-  .left-namePage {
-    font-size: 18px;
-  }
-
-  .NumberOfMessages {
-    font-size: 11.5px;
-    min-width: 20px;
-    height: 20px;
-    margin-left: 6px;
-  }
-
-  .btn-action-icon {
-    padding: 5px 8px;
-    font-size: 11px;
-    white-space: nowrap;
-  }
 }
 
 /* Header chuẩn namePage từ ChatListSidebar */
@@ -690,5 +639,78 @@ const handleScroll = (e) => {
 .dropdown-slide-leave-to {
   opacity: 0;
   transform: translateY(-10px) scale(0.97);
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): đặt cuối cùng để không bị rule desktop ghi đè */
+@media (max-width: 767px) {
+  .notification-popover-dropdown {
+    top: calc((100dvh - var(--nav-height-mobile, 58px)) / 2);
+    left: 50%;
+    right: auto;
+    transform: translate(-50%, -50%) scale(1);
+    width: 92vw;
+    max-width: 380px;
+    height: min(460px, calc(100dvh - var(--nav-height-mobile, 58px) - 36px));
+    max-height: calc(100dvh - var(--nav-height-mobile, 58px) - 36px);
+  }
+
+  .dropdown-slide-enter-active,
+  .dropdown-slide-leave-active {
+    transition:
+      opacity 0.18s ease,
+      transform 0.22s cubic-bezier(0.34, 1.35, 0.64, 1);
+  }
+
+  .dropdown-slide-enter-from,
+  .dropdown-slide-leave-to {
+    opacity: 0;
+    transform: translate(-50%, -50%) scale(0.95) !important;
+  }
+
+  .namePage {
+    padding: 12px 14px 8px 14px;
+    gap: 6px;
+    flex-wrap: nowrap;
+    align-items: center;
+  }
+
+  .left-namePage {
+    font-size: 17px;
+    white-space: nowrap;
+    min-width: 0;
+  }
+
+  .NumberOfMessages {
+    font-size: 11px;
+    min-width: 19px;
+    height: 19px;
+    padding: 0 5px;
+    margin-left: 5px;
+  }
+
+  .right-action-group {
+    flex-shrink: 0;
+    gap: 6px;
+  }
+
+  .btn-action-icon {
+    padding: 5px 8px;
+    font-size: 11px;
+    gap: 4px;
+    white-space: nowrap;
+    border-radius: 0.6rem;
+  }
+
+  .btn-close-icon {
+    width: 28px;
+    height: 28px;
+    font-size: 12.5px;
+    flex-shrink: 0;
+    border-radius: 0.6rem;
+  }
+
+  .filter {
+    padding: 4px 14px 10px 14px;
+  }
 }
 </style>

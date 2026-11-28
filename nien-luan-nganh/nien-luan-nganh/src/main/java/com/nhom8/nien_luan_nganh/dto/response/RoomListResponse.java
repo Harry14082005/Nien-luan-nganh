@@ -48,4 +48,10 @@ public class RoomListResponse {
     // Trạng thái chặn đối với phòng DIRECT (1-1)
     private boolean isBlockedByMe;
     private boolean isBlockedByOther;
+
+    // Trạng thái tắt thông báo riêng của thành viên trong phòng này
+    private boolean isMuted;
+
+    // Chủ đề phòng chat (preset ID hoặc JSON hình nền tùy chỉnh lưu trong DB)
+    private String theme;
 }

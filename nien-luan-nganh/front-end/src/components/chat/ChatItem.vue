@@ -12,6 +12,7 @@ const props = defineProps({
   unread: { type: Number, default: 0 },
   hasUnread: { type: Boolean, default: false },
   hasMention: { type: Boolean, default: false },
+  muted: { type: Boolean, default: false },
   online: { type: Boolean, default: false },
   active: { type: Boolean, default: false },
   avatarSize: { type: Number, default: 48 },
@@ -63,7 +64,15 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
     <div class="content">
       <div class="top-row">
         <slot name="title">
-          <span class="name">{{ name }}</span>
+          <div class="name-wrap">
+            <span class="name">{{ name }}</span>
+            <font-awesome-icon
+              v-if="muted"
+              icon="bell-slash"
+              class="muted-icon"
+              title="Đã tắt thông báo"
+            />
+          </div>
         </slot>
         <slot name="time">
           <span v-if="time" class="time">{{ time }}</span>
@@ -160,6 +169,13 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
   justify-content: space-between;
   gap: 8px;
 }
+.name-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-width: 0;
+  flex: 1;
+}
 .name {
   font-size: 15px;
   font-weight: 600;
@@ -167,6 +183,12 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+.muted-icon {
+  flex-shrink: 0;
+  font-size: 11px;
+  color: #9aa3b5;
+  opacity: 0.75;
 }
 .time {
   flex-shrink: 0;

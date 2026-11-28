@@ -252,9 +252,11 @@ const startLongPress = (e) => {
     const baseLeft = alignRight ? rect.right - popupWidth : rect.left
     const clampedLeft = Math.max(12, Math.min(baseLeft, vw - popupWidth - 12))
 
-    // Thanh react luôn ưu tiên ở PHẦN TRÊN tin nhắn (cùng độ dài & sát mép phải tin nhắn bên mình)
+    // Thanh react luôn ưu tiên ở PHẦN TRÊN tin nhắn; nếu tin nhắn quá dài/chạm mép trên thì giới hạn trong viewport
     const reactFlipDown = rect.top < 64
-    const reactTop = reactFlipDown ? Math.min(vh - 64, rect.bottom + 8) : Math.max(10, rect.top - 48)
+    const reactTop = reactFlipDown
+      ? (rect.bottom <= vh - 64 ? rect.bottom + 8 : 16)
+      : Math.max(16, rect.top - 48)
     mobileReactStyle.value = {
       position: 'fixed',
       left: `${clampedLeft}px`,
@@ -264,9 +266,9 @@ const startLongPress = (e) => {
       zIndex: 10000,
     }
 
-    // Danh sách tiện ích ở dưới tin nhắn; nếu chạm mép dưới (< 300px) thì lật lên TRÊN thanh react & đảo ngược thứ tự
+    // Danh sách tiện ích ở dưới tin nhắn; nếu chạm mép dưới (< 300px) và phía trên đủ chỗ thì lật lên TRÊN thanh react
     const spaceBelow = vh - rect.bottom
-    const flipMenuUp = spaceBelow < 300
+    const flipMenuUp = spaceBelow < 300 && reactTop > 300
     mobileMenuPlacement.value = flipMenuUp ? 'top' : 'bottom'
 
     const mStyle = {
@@ -279,7 +281,7 @@ const startLongPress = (e) => {
     if (flipMenuUp) {
       mStyle.bottom = `${Math.max(16, vh - reactTop + 8)}px`
     } else {
-      mStyle.top = `${Math.min(vh - 280, (reactFlipDown ? reactTop + 56 : rect.bottom + 8))}px`
+      mStyle.top = `${Math.max(16, Math.min(vh - 280, (reactFlipDown ? reactTop + 56 : rect.bottom + 8)))}px`
     }
     mobileMenuStyle.value = mStyle
     hoveredReactionType.value = null
@@ -679,13 +681,13 @@ const hasKeywordMatch = computed(() => {
     return props.Content_Message.toLowerCase().includes(props.searchKeyword.toLowerCase());
 });
 
-// Kiểm tra xem tin nhắn có nhắc tên chính mình (@all hoặc @tên_mình) hay không
+// Kiểm tra xem tin nhắn có nhắc tên chính mình (@\u200Ball hoặc @\u200Btên_mình) hay không
 const isMentionedForMe = computed(() => {
     if (props.variant === 'SendTo' || !props.Content_Message) return false;
     const lower = props.Content_Message.toLowerCase();
-    if (lower.includes('@all')) return true;
+    if (lower.includes('@\u200Ball')) return true;
     const myUname = authStore.user?.username?.toLowerCase();
-    if (myUname && lower.includes(`@${myUname}`)) return true;
+    if (myUname && lower.includes(`@\u200B${myUname}`)) return true;
     return false;
 });
 
@@ -740,21 +742,28 @@ const renderFormattedContent = (rawText) => {
     // Sắp xếp tên dài trước tên ngắn (ví dụ "Watanabe Toru" trước "Watanabe")
     sortedNames.sort((a, b) => b.length - a.length);
     
-    // Tạo danh sách regex: @all, các tên thành viên trong phòng, và fallback từ đơn
-    const namePatterns = sortedNames.map(n => `@${escapeRegex(escapeHtml(n))}`);
-    const regexPattern = ['@all\\b', ...namePatterns, '@[\\p{L}\\w_-]+'].join('|');
+    // Chỉ match @\u200Ball và @\u200B<tên thành viên> được chọn thật sự từ popup gợi ý (gõ tay @tên không hiện tag)
+    const namePatterns = sortedNames.map(n => `@\u200B${escapeRegex(escapeHtml(n))}(?=$|[\\s.,!?;:)])`);
+    const regexPattern = ['@\u200Ball\\b', ...namePatterns].join('|');
     const mentionRegex = new RegExp(`(${regexPattern})`, 'gui');
     
     return escaped.replace(mentionRegex, (match) => {
-        const isAll = match.toLowerCase() === '@all';
-        const rawMentionName = match.slice(1).trim().toLowerCase();
+        const cleanDisplay = match.replace('\u200B', '');
+        const isAll = cleanDisplay.toLowerCase() === '@all';
+        const rawMentionName = cleanDisplay.slice(1).trim().toLowerCase();
         const matchedMember = memberNameMap.get(rawMentionName);
+
+        // Nếu không phải @all và không khớp thành viên nào trong phòng -> giữ nguyên chữ thường
+        if (!isAll && !matchedMember) {
+            return cleanDisplay;
+        }
+
         const isMe = (myUname && rawMentionName === myUname) || (matchedMember && matchedMember.userId === authStore.user?.userId);
         
         const memberUserId = matchedMember ? matchedMember.userId : '';
-        const memberUsername = matchedMember ? (matchedMember.username || matchedMember.fullName || match.slice(1)) : match.slice(1);
+        const memberUsername = matchedMember ? (matchedMember.username || matchedMember.fullName || cleanDisplay.slice(1)) : cleanDisplay.slice(1);
         
-        return `<span class="mention-tag${isAll ? ' mention-tag--all' : ''}${isMe ? ' mention-tag--me' : ''}" data-user-id="${memberUserId}" data-username="${memberUsername}" role="button" title="${isAll ? 'Nhắc cả nhóm' : 'Xem thông tin thành viên'}">${match}</span>`;
+        return `<span class="mention-tag${isAll ? ' mention-tag--all' : ''}${isMe ? ' mention-tag--me' : ''}" data-user-id="${memberUserId}" data-username="${memberUsername}" role="button" title="${isAll ? 'Nhắc cả nhóm' : 'Xem thông tin thành viên'}">${cleanDisplay}</span>`;
     });
 };
 
@@ -1489,7 +1498,6 @@ onUnmounted(() => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .container {
   display: flex;
@@ -2460,9 +2468,10 @@ onUnmounted(() => {
 
 /* Tinh chỉnh bong bóng khi chứa ảnh/video (bỏ padding thừa để ảnh tràn đẹp) */
 .message.message--media {
-    padding: 4px !important; /* Thu nhỏ khoảng đệm để khung ôm sát ảnh */
+    padding: 0 !important;
     background-color: transparent !important;
     border: none !important;
+    border-radius: 12px !important;
     box-shadow: none !important;
     overflow: hidden;
 }
@@ -2473,12 +2482,10 @@ onUnmounted(() => {
     border-radius: 12px;
     overflow: hidden;
     cursor: pointer;
-    border-radius: 12px;
-    background-color: #f1f5f9;
+    background-color: transparent;
     display: flex;
     align-items: center;
     justify-content: center;
-    border: 1px solid #e2e8f0;
 }
 
 .message-video-wrapper {
@@ -2943,13 +2950,27 @@ onUnmounted(() => {
     -webkit-touch-callout: none;
   }
 
-  /* [RESPONSIVE] Trên Mobile: chỉ hiện 1 icon Dịch (bự, căn giữa dọc) kế bên tin nhắn, các thao tác khác dùng ấn giữ */
+  /* [RESPONSIVE] Trên Mobile: chỉ hiện 1 icon Dịch hình tròn, cao bằng tin nhắn 1 dòng, nền mờ nhẹ */
   .message-actions {
     display: flex !important;
-    opacity: 0.9 !important;
+    opacity: 0.92 !important;
     align-items: center !important;
+    justify-content: center !important;
     align-self: center !important;
     gap: 0 !important;
+    padding: 0 !important;
+    width: 23px !important;
+    height: 23px !important;
+    border-radius: 50% !important;
+    background: rgba(255, 255, 255, 0.45) !important;
+    backdrop-filter: blur(6px) !important;
+    -webkit-backdrop-filter: blur(6px) !important;
+    box-shadow: none !important;
+  }
+
+  .message-actions--SendTo,
+  .message-actions:not(:has(.translate-btn)) {
+    display: none !important;
   }
 
   .message-actions .reaction-trigger-container,
@@ -2963,10 +2984,12 @@ onUnmounted(() => {
     display: inline-flex !important;
     align-items: center !important;
     justify-content: center !important;
-    width: 28px !important;
+    width: 28x !important;
     height: 28px !important;
-    font-size: 14px !important;
+    padding: 0 !important;
+    font-size: 11px !important;
     border-radius: 50% !important;
+    background: transparent !important;
   }
 
   /* [RESPONSIVE] Popup chọn ngôn ngữ dịch hiện canh giữa màn hình & kích thước bự dễ bấm trên Mobile */

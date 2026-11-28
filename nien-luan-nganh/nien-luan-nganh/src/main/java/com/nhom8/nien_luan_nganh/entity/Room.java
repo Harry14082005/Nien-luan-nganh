@@ -31,7 +31,7 @@ public class Room {
     @Column(name = "room_avatar_url")
     private String roomAvatarURL;
 
-    @Column(length = 50)
+    @Column(name = "theme", columnDefinition = "TEXT")
     @Builder.Default
     private String theme = "default";
 

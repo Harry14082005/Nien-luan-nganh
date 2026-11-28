@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="user-management-block">
     <!-- Sub-tabs & Create User Button -->
     <div class="subtabs-action-bar">
@@ -383,7 +383,6 @@ function handleAvatarError(e, user) {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap');
 
 .user-management-block {
   display: flex;

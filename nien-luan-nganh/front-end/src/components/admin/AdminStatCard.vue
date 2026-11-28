@@ -1,4 +1,4 @@
-<template>
+﻿<template>
   <div class="stat-card">
     <div class="stat-card-top">
       <div class="icon-wrapper" :class="`icon-wrapper--${icon}`">
@@ -76,7 +76,6 @@ const trendClass = computed(() => {
 </script>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@500;600;700&display=swap');
 
 .stat-card {
   font-family: 'Quicksand', sans-serif;

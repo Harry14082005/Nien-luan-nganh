@@ -67,7 +67,7 @@ public class GroqAiServiceImpl implements AiService {
     // Sinh JSON chuyên cho dịch thuật bằng model nhẹ (llama-3.1-8b-instant) để tăng
     // tốc & tiết kiệm quota
     public String generateTranslationJson(String prompt) {
-        return generate(prompt, 0.1, true, translationModel, Math.min(maxTokens, 512));
+        return generate(prompt, 0.1, true, translationModel, maxTokens);
     }
 
     @Override

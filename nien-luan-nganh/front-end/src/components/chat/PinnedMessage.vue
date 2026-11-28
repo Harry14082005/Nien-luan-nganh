@@ -148,12 +148,6 @@ const formatPinContent = (msg) => {
         <font-awesome-icon icon="thumbtack" class="pin-thumbtack-icon" />
       </div>
       <div class="info-group">
-        <div class="pin-label-row">
-          <span class="pin-label-title">Tin nhắn đã ghim</span>
-          <span v-if="chatStore.pinnedMessages.length > 1" class="pin-count-badge">
-            +{{ chatStore.pinnedMessages.length - 1 }} tin khác
-          </span>
-        </div>
         <div class="pin-content-row">
           <span class="pin-sender-name">{{ pinnedMsg.sender?.username || 'Thành viên' }}</span>
           <span class="pin-colon">:</span>
@@ -180,6 +174,14 @@ const formatPinContent = (msg) => {
       </div>
     </div>
     <div class="right-header">
+      <span
+        v-if="chatStore.pinnedMessages.length > 1"
+        class="pin-extra-circle"
+        :title="`Còn ${chatStore.pinnedMessages.length - 1} tin ghim khác`"
+        @click.stop="showList = !showList"
+      >
+        +{{ chatStore.pinnedMessages.length - 1 }}
+      </span>
       <button 
         v-if="chatStore.pinnedMessages.length > 1" 
         type="button"
@@ -217,7 +219,6 @@ const formatPinContent = (msg) => {
         title="Đóng danh sách ghim"
         @click.stop="showList = false"
       >
-        <span>Thu gọn</span>
         <font-awesome-icon icon="chevron-up" />
       </button>
     </div>
@@ -273,13 +274,12 @@ const formatPinContent = (msg) => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 
 .pinned-container {
   position: relative;
   width: 100%;
   flex-shrink: 0;
-  z-index: 10;
+  z-index: 0;
   background: linear-gradient(180deg, #f8faff 0%, #edf3fc 100%);
   border-bottom: 1px solid #dce6f6;
   box-shadow: 0 1px 3px rgba(15, 23, 42, 0.03);
@@ -440,6 +440,29 @@ const formatPinContent = (msg) => {
   flex-shrink: 0;
 }
 
+.pin-extra-circle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 1px solid #bfdbfe;
+  background-color: #dbeafe;
+  color: #1d4ed8;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: all 0.18s ease;
+}
+
+.pin-extra-circle:hover {
+  background-color: #bfdbfe;
+  transform: scale(1.05);
+}
+
 .pin-action-btn {
   display: inline-flex;
   align-items: center;
@@ -546,16 +569,19 @@ const formatPinContent = (msg) => {
 .dropdown-collapse-btn {
   display: inline-flex;
   align-items: center;
-  gap: 5px;
-  padding: 4px 10px;
-  border-radius: 6px;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 50%;
   border: 1px solid #dbe4f3;
   background-color: #ffffff;
   color: #3b66d4;
   font-family: 'Quicksand', sans-serif;
-  font-size: 11.5px;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
+  flex-shrink: 0;
   transition: all 0.15s ease;
 }
 

@@ -48,4 +48,9 @@ public class RoomMember {
     @Column(name = "last_read_message_id")
     private UUID lastReadMessageId;
 
+    // Tắt/bật thông báo riêng cho từng phòng chat
+    @Column(name = "is_muted", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean isMuted = false;
+
 }

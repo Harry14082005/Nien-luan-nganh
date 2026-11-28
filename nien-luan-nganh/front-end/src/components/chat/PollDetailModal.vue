@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 import { ref, computed, nextTick } from 'vue'
 import { resolveFileUrl } from '@/api/storage.api'
 
@@ -339,7 +339,6 @@ const formatVotedTime = (timeStr) => {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Quicksand:wght@400;500;600;700;800&display=swap');
 
 /* Modal Backdrop & Container đồng bộ 100% với Reminder Modal */
 .rem-detail-backdrop {

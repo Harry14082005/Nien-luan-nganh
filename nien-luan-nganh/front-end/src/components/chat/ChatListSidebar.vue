@@ -1,4 +1,4 @@
-<script setup>
+﻿<script setup>
 // █████████████████████████████████████████████████████████████████████████████
 // PHẦN 1: IMPORT & KHỞI TẠO STORE / STATE
 // █████████████████████████████████████████████████████████████████████████████
@@ -221,6 +221,7 @@ function getLastMessageText(room) {
         :unread="c.unreadCount || 0"
         :has-unread="Boolean(c.hasUnread || (c.unreadCount && c.unreadCount > 0))"
         :has-mention="Boolean(c.hasMention && (c.hasUnread || (c.unreadCount && c.unreadCount > 0)))"
+        :muted="Boolean(c.isMuted || c.muted)"
         :online="c.roomType === 'DIRECT' ? !!c.isOnline : false"
         :active="c.roomId === chatStore.activeRoomId"
         @select="handleSelectRoom(c.roomId)"
@@ -231,7 +232,6 @@ function getLastMessageText(room) {
 </template>
 
 <style scoped>
-@import url('https://fonts.googleapis.com/css2?family=Google+Sans+Flex:opsz,wght@6..144,1..1000&family=Quicksand:wght@300..700&display=swap');
 .ChatListSidebar {
   display: flex;
   flex-direction: column;
