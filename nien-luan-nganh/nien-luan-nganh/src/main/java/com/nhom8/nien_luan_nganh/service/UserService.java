@@ -11,6 +11,7 @@ import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.mapper.UserMapper;
 import com.nhom8.nien_luan_nganh.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -32,6 +33,7 @@ import java.util.UUID;
  * - Tìm kiếm người dùng và xem trang cá nhân người khác.
  */
 @Service
+@Slf4j
 public class UserService {
 
     @Autowired
@@ -262,8 +264,11 @@ public class UserService {
             if (oldAvatarKey != null
                     && !oldAvatarKey.isBlank()
                     && !oldAvatarKey.equals(newAvatarKey)) {
-
-                fileStorageService.deleteFile(oldAvatarKey);
+                try {
+                    fileStorageService.deleteFile(oldAvatarKey);
+                } catch (Exception e) {
+                    log.warn("Không thể xóa avatar cũ [{}]: {}", oldAvatarKey, e.getMessage());
+                }
             }
 
             UserResponse userResponse = userMapper.toUserResponse(savedUser);

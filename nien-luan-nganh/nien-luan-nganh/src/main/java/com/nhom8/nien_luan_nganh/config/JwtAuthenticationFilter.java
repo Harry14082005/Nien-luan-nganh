@@ -1,5 +1,6 @@
 package com.nhom8.nien_luan_nganh.config;
 
+import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
@@ -68,6 +69,16 @@ public class JwtAuthenticationFilter extends OncePerRequestFilter { // Dam bao b
 
                 // 5. Kiểm tra token có đúng người dùng và chưa hết hạn không
                 if (jwtService.isTokenValid(jwt, userDetails)) {
+
+                    // Kiểm tra tài khoản có bị khóa không
+                    if (!userDetails.isAccountNonLocked()) {
+                        response.setContentType("application/json;charset=UTF-8");
+                        response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                        String json = String.format("{\"status\":403,\"code\":%d,\"message\":\"%s\",\"data\":null}",
+                                ErrorCode.USER_BANNED.getCode(), ErrorCode.USER_BANNED.getMessage());
+                        response.getWriter().write(json);
+                        return;
+                    }
 
                     // Tạo đối tượng xác thực UsernamePasswordAuthenticationToken chứa thông tin
                     // user và roles

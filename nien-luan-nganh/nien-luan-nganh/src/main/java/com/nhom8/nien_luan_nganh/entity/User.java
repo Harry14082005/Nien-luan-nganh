@@ -30,8 +30,17 @@ public class User {
     @Column(name = "preferred_language", length = 10)
     private String preferredLanguage;
 
+    // Cài đặt tính năng AI cá nhân
+    @Column(name = "auto_translate", nullable = false, columnDefinition = "boolean default false")
+    @Builder.Default
+    private Boolean autoTranslate = false;
+
+    @Column(name = "ai_suggestions_enabled", nullable = false, columnDefinition = "boolean default true")
+    @Builder.Default
+    private Boolean aiSuggestionsEnabled = true;
+
     @Enumerated(EnumType.STRING)
-    @Column(name = "user_role", nullable = false)
+    @Column(name = "user_role", nullable = false, length = 30)
     @Builder.Default
     private UserRole role = UserRole.USER;
 

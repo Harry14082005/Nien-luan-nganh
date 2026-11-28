@@ -20,4 +20,8 @@ public class UpdateProfileRequest {
     private String description; // Tiểu sử (bio)
 
     private String preferredLanguage; // vi, en,...
+
+    private Boolean autoTranslate; // Tự động dịch tin nhắn mới tới
+
+    private Boolean aiSuggestionsEnabled; // Bật/tắt gợi ý tạo Poll & Reminder bằng AI
 }

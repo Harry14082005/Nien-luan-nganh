@@ -429,6 +429,11 @@ public class MessageService {
             throw new AppException(ErrorCode.CANNOT_REVOKE_MESSAGE);
         }
 
+        String fileToDelete = null;
+        if (message.getMessageType() == MessageType.IMAGE || message.getMessageType() == MessageType.FILE) {
+            fileToDelete = message.getContent();
+        }
+
         // 8. Đánh dấu thu hồi (xoá mềm) và xóa triệt để nội dung trong CSDL
         message.setIsRevoked(true);
         message.setRevokedAt(LocalDateTime.now());
@@ -447,6 +452,15 @@ public class MessageService {
         message.setMessageHistories(new ArrayList<>());
         message.setMessageReactions(new ArrayList<>());
         Message savedMessage = messageRepository.save(message);
+
+        // Xóa file trên Cloudinary / Local sau khi đã lưu DB thành công
+        if (fileToDelete != null && !fileToDelete.isBlank()) {
+            try {
+                fileStorageService.deleteFile(fileToDelete);
+            } catch (Exception e) {
+                log.warn("Không thể xóa file của tin nhắn đã thu hồi [{}]: {}", fileToDelete, e.getMessage());
+            }
+        }
         MessageResponse response = messageMapper.toMessageResponse(savedMessage);
         response.setReactions(Collections.emptyList());
         eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, response));

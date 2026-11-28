@@ -11,9 +11,11 @@
  * - PHẦN 6: VÒNG ĐỜI COMPONENT & WATCHERS ĐỒNG BỘ TỰ ĐỘNG (LIFECYCLE & WATCHERS)
  */
 import { ref, computed, nextTick, watch, onMounted, onUnmounted } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useChatStore, formatSystemMessageText } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
+// [RESPONSIVE] Theo dõi breakpoint để chuyển đổi Master-Detail trên Mobile
+import { useResponsive } from '@/composables/useResponsive'
 import ChatHeader from '@/components/chat/ChatHeader.vue'
 import PinnedMessage from '@/components/chat/PinnedMessage.vue'
 import MessageList from '@/components/chat/MessageList.vue'
@@ -44,6 +46,7 @@ import {
   detectReminderClustersFromConversation,
   resolveMessageAiIntents,
 } from '@/utils/intent-detection'
+import { enqueueAutoTranslate } from '@/utils/autoTranslateQueue'
 
 // =============================================================================
 // ███  PHẦN 1: KHỞI TẠO STORE, SIDEBAR PHẢI, TÌM KIẾM & MODAL (REMINDER)  █████
@@ -52,13 +55,220 @@ import {
 const chatStore = useChatStore()
 const authStore = useAuthStore()
 const route = useRoute()
+const router = useRouter()
+
+// Đồng bộ 2 chiều giữa URL (/chat/:roomId) và chatStore.activeRoomId
+watch(
+  () => chatStore.activeRoomId,
+  (roomId) => {
+    if (!roomId) return
+    const targetPath = `/chat/${roomId}`
+    if (route.path !== targetPath) {
+      router.replace({ path: targetPath, query: route.query })
+    }
+  },
+)
+
+watch(
+  () => route.params.roomId,
+  (roomId) => {
+    if (roomId && String(roomId) !== String(chatStore.activeRoomId)) {
+      chatStore.selectRoom(roomId)
+    }
+  },
+  { immediate: true },
+)
+
+// [AI OPTIMIZATION] Theo dõi tin nhắn mới tới trong phòng đang mở để tự động dịch realtime khi bật autoTranslate
+const lastAutoTranslatedMsgId = ref(null)
+watch(
+  () => {
+    const msgs = chatStore.messages
+    return msgs?.length ? msgs[msgs.length - 1] : null
+  },
+  (latestMsg, prevMsg) => {
+    if (!latestMsg || !prevMsg || latestMsg.messageId === prevMsg.messageId) return
+    if (!authStore.user?.autoTranslate) return
+    if (latestMsg.messageId === lastAutoTranslatedMsgId.value) return
+    if (latestMsg.messageType && latestMsg.messageType !== 'TEXT') return
+    if (latestMsg.isRevoked) return
+    if (String(latestMsg.sender?.userId) === String(authStore.user?.userId)) return
+
+    lastAutoTranslatedMsgId.value = latestMsg.messageId
+    enqueueAutoTranslate({
+      messageId: latestMsg.messageId,
+      content: latestMsg.content,
+      targetLang: authStore.user?.preferredLanguage || 'vi',
+    })
+  },
+)
+
+// [RESPONSIVE] Quản lý chuyển đổi Danh sách phòng <-> Khung chat trên Mobile
+const { isMobile } = useResponsive()
+const isMobileChatOpen = ref(false)
+
+watch(
+  () => chatStore.activeRoomId,
+  (roomId) => {
+    if (isMobile.value && roomId) {
+      isMobileChatOpen.value = true
+    }
+  },
+)
+
+const handleMobileBackToList = () => {
+  isMobileChatOpen.value = false
+  isInfoSidebarOpen.value = false
+  showSearchBar.value = false
+  activePreviewFile.value = null
+}
+
+// [RESPONSIVE] Luôn mở khung chat trên Mobile khi bấm chọn phòng (fix lỗi bấm lại phòng cũ không mở)
+const handleRoomSelected = () => {
+  if (isMobile.value) {
+    isInfoSidebarOpen.value = false
+    isMobileChatOpen.value = true
+  }
+}
+
+// [RESPONSIVE] Vuốt ngang xếp tầng 3 lớp thống nhất & mượt mà (ChatList -> ChatView -> InfoSidebar)
+const swipeOffsetX = ref(0)
+const infoSwipeOffsetX = ref(0)
+const isSwiping = ref(false)
+let touchStartX = 0
+let touchStartY = 0
+let swipeLocked = false
+
+const handleChatTouchStart = (e) => {
+  // [RESPONSIVE] Tắt vuốt ngang khi đang mở Xem trước file (để người dùng vuốt ngang xem nội dung file bình thường)
+  if (!isMobile.value || !isMobileChatOpen.value || activePreviewFile.value || !e.touches?.length) return
+  // [RESPONSIVE] Tắt swipe xếp tầng khi đang mở bất kỳ popup/modal/emoji nào hoặc chạm vào vùng pending-files-bar / input
+  if (
+    document.querySelector('.emoji-picker-container, .modal-backdrop, .modal-overlay, .mobile-ctx-backdrop, .notification-popover-dropdown') ||
+    e.target?.closest?.('.pending-files-bar, .emoji-picker-container, .more-actions-popover, .modal-backdrop, .modal-overlay, [role="dialog"], input[type="range"], .input_text, .chatInput-wrapper')
+  ) {
+    return
+  }
+  touchStartX = e.touches[0].clientX
+  touchStartY = e.touches[0].clientY
+  swipeLocked = false
+  isSwiping.value = false
+  swipeOffsetX.value = 0
+  infoSwipeOffsetX.value = 0
+}
+
+const handleChatTouchMove = (e) => {
+  if (!isMobile.value || !isMobileChatOpen.value || !e.touches?.length) return
+  const dx = e.touches[0].clientX - touchStartX
+  const dy = e.touches[0].clientY - touchStartY
+
+  if (!swipeLocked) {
+    if (Math.abs(dy) > Math.abs(dx) && Math.abs(dy) > 10) {
+      return // Đang cuộn dọc tin nhắn -> bỏ qua swipe ngang
+    }
+    if (Math.abs(dx) > 14 && Math.abs(dx) > Math.abs(dy) * 1.2) {
+      swipeLocked = true
+      isSwiping.value = true
+    } else {
+      return
+    }
+  }
+
+  const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
+
+  if (hasLayer3Open) {
+    // Lớp 3 (InfoSidebar / FilePreview / Search) đang mở: kéo sang phải để trượt đóng lớp 3, quay về ChatView lớp 2
+    infoSwipeOffsetX.value = dx > 0 ? Math.min(dx, window.innerWidth) : 0
+    return
+  }
+
+  if (dx > 0) {
+    // Lớp 2 (ChatView): kéo sang phải trượt lộ ChatList lớp 1
+    swipeOffsetX.value = Math.min(dx, window.innerWidth)
+  } else {
+    // Kéo sang trái: hiệu ứng dây thun nhẹ chuẩn bị mở lớp 3 (InfoSidebar)
+    swipeOffsetX.value = Math.max(dx * 0.22, -48)
+  }
+}
+
+const handleChatTouchEnd = () => {
+  if (!isSwiping.value) return
+  const chatOffset = swipeOffsetX.value
+  const infoOffset = infoSwipeOffsetX.value
+  isSwiping.value = false
+  swipeOffsetX.value = 0
+  infoSwipeOffsetX.value = 0
+
+  if (activePreviewFile.value) {
+    if (infoOffset > 80) handleCloseFilePreview()
+    return
+  }
+  if (showSearchBar.value) {
+    if (infoOffset > 80) handleCloseSearch()
+    return
+  }
+  if (isInfoSidebarOpen.value) {
+    if (infoOffset > 80) isInfoSidebarOpen.value = false
+    return
+  }
+
+  if (chatOffset > 85) {
+    handleMobileBackToList()
+  } else if (chatOffset < -28) {
+    isInfoSidebarOpen.value = true
+  }
+}
+
+const mobileChatViewStyle = computed(() => {
+  if (!isMobile.value || !isMobileChatOpen.value) return {}
+  if (swipeOffsetX.value === 0) return {}
+  return {
+    transform: `translateX(${swipeOffsetX.value}px)`,
+    transition: isSwiping.value ? 'none' : undefined,
+  }
+})
+
+const mobileInfoSidebarStyle = computed(() => {
+  const hasLayer3Open = isInfoSidebarOpen.value || Boolean(activePreviewFile.value) || showSearchBar.value
+  if (!isMobile.value || !hasLayer3Open || infoSwipeOffsetX.value === 0) return {}
+  return {
+    transform: `translateX(${infoSwipeOffsetX.value}px)`,
+    transition: isSwiping.value ? 'none' : undefined,
+  }
+})
+
+// [RESPONSIVE] Trên Mobile, bấm kết quả trong tìm kiếm sẽ tự đóng trang tìm kiếm để hiện tin nhắn
+const handleJumpFromSearch = (messageId) => {
+  if (isMobile.value) {
+    showSearchBar.value = false
+  }
+  handleScrollToMessage(messageId)
+}
 
 // Quản lý tìm kiếm tin nhắn trong phòng (In-Room Message Search)
 const showSearchBar = ref(false)
 const currentSearchKeyword = ref('')
 
 // Quản lý thanh thông tin phòng chat bên phải (Chat Info Sidebar) & Modal Thêm thành viên / Tạo lịch hẹn
-const isInfoSidebarOpen = ref(localStorage.getItem('isChatInfoSidebarOpen') === 'true')
+// [RESPONSIVE] Chỉ nhớ trạng thái mở InfoSidebar trên màn hình rộng (> 1200px), thu gọn tự đóng trước để không bóp khung chat
+const isInfoSidebarOpen = ref(
+  typeof window !== 'undefined' && window.innerWidth > 1200
+    ? localStorage.getItem('isChatInfoSidebarOpen') === 'true'
+    : false,
+)
+
+let lastWindowWidth = typeof window !== 'undefined' ? window.innerWidth : 1440
+const handleWindowResizeCloseInfo = () => {
+  if (typeof window === 'undefined') return
+  const currentWidth = window.innerWidth
+  // Chỉ tự đóng InfoSidebar khi chiều rộng thực sự thu nhỏ qua mốc 1200px (tránh bàn phím ảo mobile làm đóng sidebar)
+  if (lastWindowWidth > 1200 && currentWidth <= 1200 && isInfoSidebarOpen.value) {
+    isInfoSidebarOpen.value = false
+  }
+  lastWindowWidth = currentWidth
+}
+onMounted(() => window.addEventListener('resize', handleWindowResizeCloseInfo))
+onUnmounted(() => window.removeEventListener('resize', handleWindowResizeCloseInfo))
 const isNotificationMuted = ref(false)
 const showAddMemberModal = ref(false)
 const showCreateReminderModal = ref(false)
@@ -312,7 +522,38 @@ const getResolvedAiIntentForMessage = (msg) => {
 
 // Kiểm tra xem tin nhắn có nên hiển thị nút Tạo poll (tại hàng thời gian) hay không
 const shouldShowPollButtonForMessage = (msg) => {
-  return getResolvedAiIntentForMessage(msg).showPoll
+  // Tắt hoàn toàn bắt ý định (intent-detection) khi người dùng tắt gợi ý AI trong Cài đặt
+  if (authStore.user?.aiSuggestionsEnabled === false) return false
+  if (!msg || !msg.messageId || !msg.content) return false
+  if (chatStore.activeRoom?.roomType === 'DIRECT') return false // Direct chat không có poll
+
+  const msgId = String(msg.messageId)
+
+  // 1. Kiểm tra điều kiện hợp lệ chung
+  const eligible = isEligibleForPollButton(
+    {
+      type: msg.messageType,
+      revoked: Boolean(msg.isRevoked),
+      createdAt: msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now(),
+      id: msgId,
+    },
+    {
+      usedAsPollSource: usedAsPollSourceSet.value,
+    },
+  )
+  if (!eligible) return false
+
+  // 2. Nếu nằm trong danh sách anchor của cụm hội thoại -> hiện nút
+  if (conversationClusterAnchorIds.value.has(msgId)) {
+    return true
+  }
+
+  // 3. Chấm điểm theo từng tin (cache lại kết quả)
+  if (!messagePollScores.has(msgId)) {
+    const res = scorePoll(msg.content)
+    messagePollScores.set(msgId, res.shouldSuggest)
+  }
+  return messagePollScores.get(msgId)
 }
 
 // Bắt cụm hội thoại cho Poll và Lịch hẹn (Reminder) khi danh sách tin nhắn hoặc phòng thay đổi
@@ -350,6 +591,8 @@ watch(
     }
 
     // 2. Quét cụm hội thoại cho Lịch hẹn (Reminder)
+    if (authStore.user?.aiSuggestionsEnabled === false) return
+    if (chatStore.activeRoom?.roomType === 'DIRECT') return
     const rawList = chatStore.messages || []
     if (rawList.length >= 2) {
       const normalizedMsgs = rawList.map((m) => ({
@@ -1843,12 +2086,19 @@ watch(
 </script>
 
 <template>
-  <div class="app-container">
+  <div class="app-container" :class="{ 'mobile-chat-open': isMobile && isMobileChatOpen }">
     <NavigationSidebar></NavigationSidebar>
     <div class="ChatListSidebar">
-      <ChatListSidebar></ChatListSidebar>
+      <ChatListSidebar @room-selected="handleRoomSelected"></ChatListSidebar>
     </div>
-    <div class="chat-view">
+    <div
+      class="chat-view"
+      :class="{ 'is-swiping': isSwiping }"
+      :style="mobileChatViewStyle"
+      @touchstart.passive="handleChatTouchStart"
+      @touchmove.passive="handleChatTouchMove"
+      @touchend="handleChatTouchEnd"
+    >
       <div v-if="chatStore.activeRoomId && chatStore.activeRoom" class="chat-main-area">
         <ChatHeader
           :RoomName="chatStore.activeRoom?.roomName || 'Cuộc trò chuyện'"
@@ -1857,8 +2107,10 @@ watch(
           :isOnline="chatStore.activeRoom?.roomType !== 'GROUP' && Boolean(chatStore.activeRoom?.isOnline)"
           :isSearching="showSearchBar"
           :isInfoOpen="isInfoSidebarOpen"
+          :showBack="isMobile"
           @toggleSearch="handleToggleSearch"
           @toggleInfo="handleToggleInfo"
+          @back="handleMobileBackToList"
         />
         <PinnedMessage @scrollToMessage="handleScrollToMessage" />
 
@@ -1990,6 +2242,7 @@ watch(
               @preview-file="handleOpenFilePreview"
               @suggestPoll="handleSuggestPollFromMessage"
               @suggestReminder="handleSuggestReminderFromMessage"
+              @createReminder="handleOpenCreateReminder"
               @view-user-profile="handleOpenUserProfile"
             />
 
@@ -2064,16 +2317,16 @@ watch(
             <div class="spinner-small"></div>
             <span>Đang tải tin nhắn mới hơn...</span>
           </div>
+        </div>
 
-          <!-- Trạng thái đang soạn tin nhắn (Typing indicator) -->
-          <div v-if="chatStore.activeTypingText" class="floating-typing-bar">
-            <span class="typing-text">{{ chatStore.activeTypingText }}</span>
-            <span class="dots">
-              <span class="dot"></span>
-              <span class="dot"></span>
-              <span class="dot"></span>
-            </span>
-          </div>
+        <!-- Trạng thái đang soạn tin nhắn (Typing indicator) cố định ngay phía trên khung nhập liệu -->
+        <div v-if="chatStore.activeTypingText" class="floating-typing-bar">
+          <span class="typing-text">{{ chatStore.activeTypingText }}</span>
+          <span class="dots">
+            <span class="dot"></span>
+            <span class="dot"></span>
+            <span class="dot"></span>
+          </span>
         </div>
 
         <!-- Nút mũi tên nổi cuộn tới tin nhắn mới nhất khi vượt lên trên -->
@@ -2140,9 +2393,10 @@ watch(
       <Transition name="search-drawer">
         <MessageSearchSidebar
           v-if="showSearchBar"
+          :style="mobileInfoSidebarStyle"
           :room-id="chatStore.activeRoomId"
           @close="handleCloseSearch"
-          @jump-to-message="handleScrollToMessage"
+          @jump-to-message="handleJumpFromSearch"
           @update-keyword="handleUpdateSearchKeyword"
         />
       </Transition>
@@ -2151,6 +2405,7 @@ watch(
       <Transition name="search-drawer">
         <ChatInfoSidebar
           v-if="isInfoSidebarOpen"
+          :style="mobileInfoSidebarStyle"
           :room="chatStore.activeRoom || {}"
           :members="chatStore.activeRoomMembers"
           :media-data="roomMediaData"
@@ -2383,9 +2638,137 @@ watch(
   display: grid;
   grid-template-columns: 80px 370px 1fr;
   width: 100%;
-  height: 100vh;
+  height: 100dvh;
   overflow: hidden;
   font-family: 'Quicksand', sans-serif;
+}
+
+/* [RESPONSIVE] Màn hình vừa (<= 1200px): InfoSidebar nổi dạng overlay để không bóp méo khung chat */
+@media (max-width: 1200px) {
+  .chat-view :deep(.chat-info-sidebar),
+  .chat-view :deep(.search-sidebar),
+  .chat-view :deep(.file-preview-sidebar) {
+    position: absolute;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 40;
+    box-shadow: -4px 0 20px rgba(15, 23, 42, 0.14);
+  }
+}
+
+/* [RESPONSIVE] Tablet (768px - 1024px): thu nhỏ thanh danh sách phòng bên trái */
+@media (max-width: 1024px) {
+  .app-container {
+    grid-template-columns: var(--nav-width-tablet, 68px) var(--list-width-tablet, 270px) 1fr;
+  }
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): Master-Detail xếp tầng đàn hồi + Bottom Navigation Bar */
+@media (max-width: 767px) {
+  .app-container {
+    position: relative;
+    grid-template-columns: 1fr;
+    height: 100dvh;
+    padding-bottom: var(--nav-height-mobile, 58px);
+  }
+
+  .ChatListSidebar {
+    position: absolute;
+    inset: 0 0 var(--nav-height-mobile, 58px) 0;
+    z-index: 1;
+    height: auto;
+    max-height: none;
+    border-left: none;
+    border-right: none;
+  }
+
+  .ChatListSidebar :deep(.ChatListSidebar) {
+    height: 100% !important;
+    max-height: 100% !important;
+  }
+
+  .ChatListSidebar :deep(.ChatList) {
+    flex: 1 1 0 !important;
+    height: auto !important;
+    max-height: none !important;
+  }
+
+  .chat-view {
+    position: absolute;
+    inset: 0;
+    z-index: 5;
+    height: 100%;
+    max-height: 100%;
+    border-left: none;
+    border-right: none;
+    transform: translateX(100%);
+    pointer-events: none;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.16);
+    transition: transform 0.26s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+
+  .app-container.mobile-chat-open {
+    padding-bottom: 0;
+  }
+
+  /* [RESPONSIVE] Ẩn thanh điều hướng dưới cùng khi đang mở khung chat trên Mobile */
+  .app-container.mobile-chat-open :deep(.sidebar) {
+    display: none !important;
+  }
+
+  .app-container.mobile-chat-open .chat-view {
+    transform: translateX(0);
+    pointer-events: auto;
+  }
+
+  .chat-view.is-swiping {
+    transition: none;
+  }
+
+  .chat-body {
+    padding: 10px 8px;
+  }
+
+  .chat-view :deep(.search-sidebar .search-sidebar-inner) {
+    height: 100% !important;
+    min-height: 0 !important;
+    display: flex !important;
+    flex-direction: column !important;
+  }
+
+  .chat-view :deep(.search-sidebar .search-results-list) {
+    flex: 1 1 0 !important;
+    min-height: 0 !important;
+    overflow-y: auto !important;
+    -webkit-overflow-scrolling: touch;
+    touch-action: pan-y;
+  }
+
+  /* [RESPONSIVE] Lớp 3 (z-index: 15): ChatInfoSidebar xếp tầng thống nhất với ChatView */
+  .chat-view :deep(.chat-info-sidebar),
+  .chat-view :deep(.search-sidebar),
+  .chat-view :deep(.file-preview-sidebar) {
+    position: absolute;
+    inset: 0;
+    z-index: 15;
+    width: 100% !important;
+    max-width: 100% !important;
+    box-shadow: -8px 0 28px rgba(15, 23, 42, 0.2);
+    transition: transform 0.26s cubic-bezier(0.25, 1, 0.5, 1);
+    animation: mobileLayerSlideIn 0.26s cubic-bezier(0.25, 1, 0.5, 1);
+    will-change: transform;
+  }
+}
+
+@keyframes mobileLayerSlideIn {
+  from {
+    transform: translateX(100%);
+  }
+  to {
+    transform: translateX(0);
+  }
 }
 .input_text {
   flex-shrink: 0;

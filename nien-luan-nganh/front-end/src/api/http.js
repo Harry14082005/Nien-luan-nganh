@@ -19,7 +19,26 @@ http.interceptors.response.use(
       config?.url?.includes("/auth/refresh") ||
       config?.url?.includes("/auth/register");
 
-    // Khi nhận lỗi 401 và không phải là request auth hoặc retry -> Gọi refreshAccessToken từ tokenService
+    // 1. Xử lý tức thì khi tài khoản bị Admin khóa (403 USER_BANNED)
+    if (
+      response?.status === 403 &&
+      (response?.data?.code === 1015 ||
+        String(response?.data?.message || "").toLowerCase().includes("khóa") ||
+        String(response?.data || "").includes("USER_BANNED"))
+    ) {
+      if (!window.__isBannedHandling) {
+        window.__isBannedHandling = true;
+        try {
+          localStorage.clear();
+          sessionStorage.clear();
+        } catch {}
+        alert(response.data?.message || "Tài khoản của bạn đã bị khóa bởi quản trị viên.");
+        location.href = "/login";
+      }
+      return Promise.reject(err);
+    }
+
+    // 2. Khi nhận lỗi 401 và không phải là request auth hoặc retry -> Gọi refreshAccessToken từ tokenService
     if (response?.status === 401 && !isAuthCall && !config?._retry) {
       config._retry = true;
       try {
@@ -33,6 +52,7 @@ http.interceptors.response.use(
         return Promise.reject(refreshErr);
       }
     }
+
     return Promise.reject(err);
   }
 );

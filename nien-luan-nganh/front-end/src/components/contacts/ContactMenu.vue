@@ -64,7 +64,7 @@ onBeforeUnmount(() => document.removeEventListener('click', onClickOutside))
 
 .dropdown {
   position: absolute;
-  top: 100%;
+  top: calc(100% + 8px);
   right: 0;
   z-index: 50;
   min-width: 170px;

@@ -4,7 +4,7 @@
       <div class="logo-icon">
         <IconLogoMark :size="22" class="logo-svg" />
       </div>
-      <span class="logo-text">bluespace.</span>
+      <span class="logo-text">feam.</span>
     </div>
 
     <div class="sidebar-content">

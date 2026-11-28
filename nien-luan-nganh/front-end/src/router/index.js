@@ -3,10 +3,11 @@ import ChatView from '@/views/ChatView.vue'
 import ContactsView from '@/views/ContactsView.vue'
 import PrivateSpaceView from '@/views/PrivateSpaceView.vue'
 import SettingsView from '@/views/SettingsView.vue'
-import LoginView from '@/views/LoginView.vue'
-import RegisterView from '@/views/RegisterView.vue'
+import AuthView from '@/views/AuthView.vue'
 import JoinGroupView from '@/views/JoinGroupView.vue'
+import AdminView from '@/views/AdminView.vue'
 import { useAuthStore } from '@/stores/auth'
+import { initGlobalWebSocket, wsService } from '@/services/websocket'
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -16,7 +17,7 @@ const router = createRouter({
       redirect: '/login',
     },
     {
-      path: '/chat',
+      path: '/chat/:roomId?',
       name: 'chat',
       component: ChatView,
     },
@@ -36,15 +37,21 @@ const router = createRouter({
       component: SettingsView,
     },
     {
+      path: '/admin',
+      name: 'admin',
+      component: AdminView,
+      meta: { requiresAdmin: true },
+    },
+    {
       path: '/login',
       name: 'login',
-      component: LoginView,
+      component: AuthView,
       meta: { guestOnly: true },
     },
     {
       path: '/register',
       name: 'register',
-      component: RegisterView,
+      component: AuthView,
       meta: { guestOnly: true },
     },
     {
@@ -56,16 +63,43 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
+router.beforeEach(async (to) => {
   const auth = useAuthStore()
-  if (to.meta.guestOnly) {
-    return auth.isLoggedIn ? { name: 'chat' } : true
+
+  // Khởi tạo thông tin user nếu đã có token
+  if (auth.isLoggedIn) {
+    if (!auth.user) {
+      await auth.initUser()
+    } else {
+      // Chạy ngầm cập nhật thông tin mới nhất (tên, role, trạng thái khóa)
+      auth.initUser()
+    }
+
+    // Đảm bảo WebSocket luôn kết nối và lắng nghe sự kiện tài khoản
+    if (auth.accessToken && !wsService.connected && !wsService.connecting) {
+      initGlobalWebSocket(auth.accessToken)
+    }
   }
   if (to.meta.allowPublic) {
     return true
   }
+
+  const isAdmin = auth.user?.role === 'ADMIN' || auth.user?.role === 'SUPER_ADMIN'
+
+  if (to.meta.guestOnly) {
+    if (auth.isLoggedIn) {
+      return isAdmin ? { name: 'admin' } : { name: 'chat' }
+    }
+    return true
+  }
+
   if (!auth.isLoggedIn) {
     return { name: 'login' }
+  }
+
+  // Bảo vệ route /admin: chỉ cho phép ADMIN hoặc SUPER_ADMIN truy cập
+  if (to.meta.requiresAdmin && !isAdmin) {
+    return { name: 'chat' }
   }
 })
 

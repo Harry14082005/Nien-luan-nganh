@@ -133,5 +133,16 @@ function toggle() {
 .switch-control.active .switch-knob {
   transform: translateX(20px);
 }
+
+/* [RESPONSIVE] Giảm padding ngang của SettingToggle trên giao diện điện thoại */
+@media (max-width: 767px) {
+  .setting-toggle-row {
+    padding: 10px 8px;
+  }
+
+  .toggle-text {
+    padding-right: 10px;
+  }
+}
 </style>
 

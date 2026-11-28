@@ -827,7 +827,7 @@ const handleResendFile = async () => {
         <!-- Nút Mở Fullscreen / Thu nhỏ -->
         <button
           type="button"
-          class="preview-tool-btn"
+          class="preview-tool-btn fullscreen-toggle-btn"
           :class="{ active: isFullscreen }"
           :title="isFullscreen ? 'Thu nhỏ về thanh bên' : 'Mở toàn màn hình (Full)'"
           @click="toggleFullscreen"
@@ -858,6 +858,12 @@ const handleResendFile = async () => {
         </button>
       </div>
     </header>
+
+    <!-- [RESPONSIVE] Thanh nhỏ gọn hiển thị tên file ngay dưới header trên Mobile để không bị nút Xem/Sửa đè -->
+    <div class="mobile-filename-subbar">
+      <span class="mobile-filename-text" :title="fileName">{{ fileName }}</span>
+      <span class="file-ext-pill">{{ fileExtension.toUpperCase() || 'FILE' }}</span>
+    </div>
 
     <!-- Body hiển thị nội dung tệp -->
     <main class="preview-sidebar-body" :style="bodyZoomStyle">
@@ -2046,5 +2052,51 @@ const handleResendFile = async () => {
 :deep(.tok-json-key) {
   color: #7ee787;
   font-weight: 600;
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): đồng bộ header 60px & tách tên file xuống thanh nhỏ gọn bên dưới */
+.mobile-filename-subbar {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .preview-sidebar-header {
+    height: 60px !important;
+    min-height: 60px !important;
+    padding: 0 12px !important;
+  }
+
+  .preview-sidebar-header .file-text-meta,
+  .preview-sidebar-header .fullscreen-toggle-btn {
+    display: none !important;
+  }
+
+  .preview-sidebar-header .file-icon-badge {
+    width: 32px;
+    height: 32px;
+    font-size: 14px;
+  }
+
+  .mobile-filename-subbar {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 8px;
+    padding: 6px 12px;
+    background-color: #f8fafc;
+    border-bottom: 1px solid #e6eaf2;
+    flex-shrink: 0;
+  }
+
+  .mobile-filename-text {
+    font-size: 12.5px;
+    font-weight: 600;
+    color: #334155;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    min-width: 0;
+    flex: 1;
+  }
 }
 </style>

@@ -73,6 +73,7 @@ function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existi
   const merged = backendRooms.map((r) => {
     const rId = String(r.roomId)
     const ov = overrides?.[rId]
+
     const existing = existingRooms.find((old) => String(old.roomId) === rId)
     const isOnline = r.isOnline !== undefined && r.isOnline !== null ? r.isOnline : (existing?.isOnline || false)
     const lastSeenAt = r.lastSeenAt || existing?.lastSeenAt || null
@@ -111,10 +112,26 @@ function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existi
           ? Boolean(r.requireApproval)
           : Boolean(existing?.requireApproval)
 
+    const effectiveBlockedByMe =
+      ov && ov.isBlockedByMe !== undefined
+        ? Boolean(ov.isBlockedByMe)
+        : r.isBlockedByMe !== undefined
+          ? Boolean(r.isBlockedByMe)
+          : Boolean(existing?.isBlockedByMe)
+
+    const effectiveBlockedByOther =
+      ov && ov.isBlockedByOther !== undefined
+        ? Boolean(ov.isBlockedByOther)
+        : r.isBlockedByOther !== undefined
+          ? Boolean(r.isBlockedByOther)
+          : Boolean(existing?.isBlockedByOther)
+
     let roomObj = {
       ...r,
       createdBy: r.createdBy || existing?.createdBy || null,
       requireApproval: effectiveRequireApproval,
+      isBlockedByMe: effectiveBlockedByMe,
+      isBlockedByOther: effectiveBlockedByOther,
       isOnline,
       lastSeenAt,
       hasUnread: hasUnreadVal,
@@ -627,6 +644,7 @@ export const useChatStore = defineStore('chat', {
       this.rooms = []
       this.activeRoomId = null
       this.messages = []
+      this.messagesByRoom = {}
       this.pinnedMessages = []
       this.pinNotices = {}
       this.roomEventsMap = {}
@@ -761,9 +779,16 @@ export const useChatStore = defineStore('chat', {
     // 1.5. Chọn một phòng chat từ Sidebar
     async selectRoom(roomId) {
       if (!roomId) return
+      if (!this.messagesByRoom) this.messagesByRoom = {}
       const isSameRoom = String(this.activeRoomId) === String(roomId)
       if (!isSameRoom) {
+        // Lưu cache tin nhắn phòng cũ trước khi chuyển để chuyển phòng mượt 0ms, không bị lóe tin cũ
+        if (this.activeRoomId && this.messages.length > 0) {
+          this.messagesByRoom[String(this.activeRoomId)] = [...this.messages]
+        }
         this.clearReplyingMessage()
+        const cached = this.messagesByRoom[String(roomId)]
+        this.messages = cached ? [...cached] : []
       }
       this.activeRoomId = roomId
       this.isViewingOlderSegment = false
@@ -963,6 +988,40 @@ export const useChatStore = defineStore('chat', {
         } catch (e) {
           console.warn('Lỗi lưu currentUser:', e)
         }
+      }
+    },
+
+    // 1.9.1 Cập nhật thông tin người dùng (Tên) thời gian thực
+    updateUserProfile(userId, profile) {
+      if (!userId || !profile) return
+      const targetId = String(userId).toLowerCase()
+      const newName = profile.username || profile.name
+
+      if (newName) {
+        this.rooms = this.rooms.map((room) => {
+          if (room.roomType === 'DIRECT' && room.peerId && String(room.peerId).toLowerCase() === targetId) {
+            return {
+              ...room,
+              roomName: newName,
+              name: newName,
+            }
+          }
+          return room
+        })
+
+        this.messages = this.messages.map((msg) => {
+          if (msg.sender && String(msg.sender.userId).toLowerCase() === targetId) {
+            return {
+              ...msg,
+              sender: {
+                ...msg.sender,
+                username: newName,
+                name: newName,
+              },
+            }
+          }
+          return msg
+        })
       }
     },
 
@@ -1421,6 +1480,21 @@ export const useChatStore = defineStore('chat', {
     // 2.10. Nhận tin nhắn mới (từ API hoặc WebSocket) -> Cập nhật khung chat + Cập nhật Sidebar trái & Đưa phòng lên đầu
     handleNewMessage(message) {
       if (!message) return
+
+      // Xử lý gói tin broadcast cập nhật trạng thái chặn người dùng trong phòng DIRECT
+      if (message.type === 'ROOM_BLOCK_STATUS_CHANGED' && message.roomId) {
+        const authStore = useAuthStore()
+        const rId = String(message.roomId)
+        const myUserId = authStore.user?.userId ? String(authStore.user.userId).toLowerCase() : ''
+        const blockerId = message.blockerId ? String(message.blockerId).toLowerCase() : ''
+        const isBlocked = Boolean(message.isBlocked)
+
+        const isBlockedByMe = isBlocked && (blockerId === myUserId)
+        const isBlockedByOther = isBlocked && (blockerId !== myUserId)
+
+        this.updateRoomBlockStatus(rId, { isBlockedByMe, isBlockedByOther })
+        return
+      }
 
       // Xử lý gói tin broadcast cập nhật avatar phòng
       if (message.type === 'ROOM_AVATAR_UPDATED' && message.roomId) {
@@ -3411,6 +3485,32 @@ export const useChatStore = defineStore('chat', {
         requireApproval: boolVal,
       }
       saveRoomOverrides(this.roomActivityOverrides)
+    },
+
+    // 7.7. Cập nhật trạng thái block phòng DIRECT
+    updateRoomBlockStatus(roomId, { isBlockedByMe, isBlockedByOther }) {
+      if (!roomId) return
+      const rKey = String(roomId).toLowerCase()
+      this.rooms = this.rooms.map((r) => {
+        if (String(r.roomId).toLowerCase() === rKey) {
+          const nextByMe = isBlockedByMe !== undefined ? Boolean(isBlockedByMe) : Boolean(r.isBlockedByMe)
+          const nextByOther = isBlockedByOther !== undefined ? Boolean(isBlockedByOther) : Boolean(r.isBlockedByOther)
+
+          this.roomActivityOverrides[String(r.roomId)] = {
+            ...this.roomActivityOverrides[String(r.roomId)],
+            isBlockedByMe: nextByMe,
+            isBlockedByOther: nextByOther,
+          }
+          saveRoomOverrides(this.roomActivityOverrides)
+
+          return {
+            ...r,
+            isBlockedByMe: nextByMe,
+            isBlockedByOther: nextByOther,
+          }
+        }
+        return r
+      })
     },
 
     // =========================================================================

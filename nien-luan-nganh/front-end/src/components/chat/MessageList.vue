@@ -14,6 +14,8 @@ import { useAuthStore } from '@/stores/auth';
 import { useChatStore, getReplySnippet, highlightKeyword, escapeHtml } from '@/stores/chat';
 import { resolveFileUrl } from '@/api/storage.api';
 import { translateMessage } from '@/api/message.api';
+import { SUPPORTED_LANGUAGES } from '@/constants/languages';
+import LanguagePicker from '@/components/common/LanguagePicker.vue';
 import ReminderMessageCard from './ReminderMessageCard.vue';
 
 // =============================================================================
@@ -153,13 +155,165 @@ const emit = defineEmits([
     'preview-file',
     'suggestPoll',
     'suggestReminder',
+    'createReminder',
     'view-user-profile'
 ])
 
 const authStore = useAuthStore();
 const chatStore = useChatStore();
 
-const showMenu = ref(false); // Trạng thái mở menu 3 chấm
+const containerRef = ref(null)
+
+// [RESPONSIVE] Tự động đẩy mượt tin nhắn lên khi mở bản dịch sát mép dưới khung chat
+const scrollTranslationIntoView = () => {
+  nextTick(() => {
+    const el = containerRef.value
+    if (!el) return
+    const chatBody = el.closest('.chat-body')
+    if (!chatBody) return
+    const elRect = el.getBoundingClientRect()
+    const bodyRect = chatBody.getBoundingClientRect()
+    const overflowBottom = elRect.bottom - bodyRect.bottom
+    if (overflowBottom > -12) {
+      chatBody.scrollBy({
+        top: Math.max(0, overflowBottom) + 20,
+        behavior: 'smooth',
+      })
+    }
+  })
+}
+
+const handleAutoTranslatedEvent = (e) => {
+  const detail = e?.detail
+  if (!detail || String(detail.messageId) !== String(props.messageId)) return
+  translatedText.value = detail.translatedText
+  currentTargetLang.value = detail.currentTargetLang || detail.targetLanguage || 'vi'
+  showTranslation.value = true
+  scrollTranslationIntoView()
+}
+
+onMounted(() => {
+  window.addEventListener('feam:auto-translated', handleAutoTranslatedEvent)
+})
+
+onUnmounted(() => {
+  window.removeEventListener('feam:auto-translated', handleAutoTranslatedEvent)
+})
+
+const showMenu = ref(false)
+// [RESPONSIVE] Ấn giữ tin nhắn trên Mobile (~380ms) để mở popup nổi trên cùng (Teleport to body)
+const showMobileContextMenu = ref(false)
+const mobileMenuPlacement = ref('bottom') // 'bottom' | 'top' (cho danh sách tiện ích)
+const mobileReactStyle = ref({})
+const mobileMenuStyle = ref({})
+const mobileHighlightStyle = ref({}) // [RESPONSIVE] Làm nổi tin nhắn đang được giữ trên nền mờ
+const mobileHighlightHtml = ref('') // [RESPONSIVE] Bản sao HTML nguyên vẹn của tin nhắn đang giữ
+const hoveredReactionType = ref(null) // [RESPONSIVE] Giữ & rê tay phóng to icon react kiểu Messenger
+let longPressTimer = null
+
+const startLongPress = (e) => {
+  if (props.isRevoked || window.innerWidth > 767) return
+  const groupEl = e.currentTarget
+  clearTimeout(longPressTimer)
+  longPressTimer = setTimeout(() => {
+    if (!groupEl) return
+    // Xóa vùng bôi đen chữ (nếu trình duyệt lỡ chọn) để không hiện menu copy mặc định
+    window.getSelection?.()?.removeAllRanges?.()
+    // [RESPONSIVE] Canh theo đúng phần tử .message (không phải cả cụm kèm giờ/bubble)
+    const msgEl = groupEl.querySelector('.message') || groupEl
+    const rect = msgEl.getBoundingClientRect()
+    const vw = window.innerWidth
+    const vh = window.innerHeight
+    const menuWidth = 210
+    const reactWidth = 236
+
+    const computed = window.getComputedStyle(msgEl)
+    mobileHighlightHtml.value = msgEl.innerHTML
+    mobileHighlightStyle.value = {
+      position: 'fixed',
+      top: `${rect.top}px`,
+      left: `${rect.left}px`,
+      width: `${rect.width}px`,
+      height: `${rect.height}px`,
+      boxSizing: 'border-box',
+      padding: computed.padding,
+      borderRadius: computed.borderRadius,
+      backgroundColor: computed.backgroundColor,
+      color: computed.color,
+      fontSize: computed.fontSize,
+      fontWeight: computed.fontWeight,
+      lineHeight: computed.lineHeight,
+      whiteSpace: computed.whiteSpace,
+      zIndex: 9999,
+    }
+
+    const alignRight = props.variant === 'SendTo'
+    const popupWidth = 232
+    const baseLeft = alignRight ? rect.right - popupWidth : rect.left
+    const clampedLeft = Math.max(12, Math.min(baseLeft, vw - popupWidth - 12))
+
+    // Thanh react luôn ưu tiên ở PHẦN TRÊN tin nhắn (cùng độ dài & sát mép phải tin nhắn bên mình)
+    const reactFlipDown = rect.top < 64
+    const reactTop = reactFlipDown ? Math.min(vh - 64, rect.bottom + 8) : Math.max(10, rect.top - 48)
+    mobileReactStyle.value = {
+      position: 'fixed',
+      left: `${clampedLeft}px`,
+      top: `${reactTop}px`,
+      width: `${popupWidth}px`,
+      boxSizing: 'border-box',
+      zIndex: 10000,
+    }
+
+    // Danh sách tiện ích ở dưới tin nhắn; nếu chạm mép dưới (< 300px) thì lật lên TRÊN thanh react & đảo ngược thứ tự
+    const spaceBelow = vh - rect.bottom
+    const flipMenuUp = spaceBelow < 300
+    mobileMenuPlacement.value = flipMenuUp ? 'top' : 'bottom'
+
+    const mStyle = {
+      position: 'fixed',
+      left: `${clampedLeft}px`,
+      width: `${popupWidth}px`,
+      boxSizing: 'border-box',
+      zIndex: 9999,
+    }
+    if (flipMenuUp) {
+      mStyle.bottom = `${Math.max(16, vh - reactTop + 8)}px`
+    } else {
+      mStyle.top = `${Math.min(vh - 280, (reactFlipDown ? reactTop + 56 : rect.bottom + 8))}px`
+    }
+    mobileMenuStyle.value = mStyle
+    hoveredReactionType.value = null
+    showMobileContextMenu.value = true
+  }, 380)
+}
+const cancelLongPress = () => {
+  if (longPressTimer) {
+    clearTimeout(longPressTimer)
+    longPressTimer = null
+  }
+}
+const closeMobileContextMenu = () => {
+  showMobileContextMenu.value = false
+  hoveredReactionType.value = null
+}
+
+// [RESPONSIVE] Rê ngón tay qua thanh react để phóng to icon kiểu Messenger, thả tay chọn luôn
+const handleReactBarTouchMove = (e) => {
+  const touch = e.touches?.[0]
+  if (!touch) return
+  const el = document.elementFromPoint(touch.clientX, touch.clientY)
+  const btn = el?.closest?.('[data-reaction-type]')
+  hoveredReactionType.value = btn ? btn.getAttribute('data-reaction-type') : null
+}
+
+const handleReactBarTouchEnd = () => {
+  if (hoveredReactionType.value) {
+    handleSelectReaction(hoveredReactionType.value)
+    hoveredReactionType.value = null
+    showReactionPicker.value = false
+    showMobileContextMenu.value = false
+  }
+}; // Trạng thái mở menu 3 chấm
 const menuPlacement = ref('bottom'); // Hướng mở menu: 'bottom' (dưới) hoặc 'top' (trên nếu sát mép đáy)
 const isCopied = ref(false); // Trạng thái đã sao chép tin nhắn
 let copyTimer = null;
@@ -227,34 +381,14 @@ const translatedText = ref('');       // Nội dung đã dịch
 const isTranslating = ref(false);     // Trạng thái đang gọi AI dịch (loading)
 const showTranslation = ref(true);    // Trạng thái mở ra hay thu gọn bản dịch
 
-// Danh sách ngôn ngữ thông dụng
-const ALL_LANGUAGES = [
-    { code: 'vi', label: 'Tiếng Việt' },
-    { code: 'en', label: 'English' },
-    { code: 'zh', label: '中文' },
-    { code: 'ja', label: '日本語' },
-    { code: 'ko', label: '한국어' },
-    { code: 'fr', label: 'Français' },
-    { code: 'de', label: 'Deutsch' },
-    { code: 'es', label: 'Español' },
-    { code: 'it', label: 'Italiano' },
-    { code: 'pt', label: 'Português' },
-    { code: 'ru', label: 'Русский' },
-    { code: 'nl', label: 'Nederlands' },
-    { code: 'pl', label: 'Polski' },
-    { code: 'sv', label: 'Svenska' },
-    { code: 'tr', label: 'Türkçe' },
-    { code: 'uk', label: 'Українська' },
-    { code: 'th', label: 'ไทย' },
-    { code: 'id', label: 'Bahasa Indonesia' },
-    { code: 'ms', label: 'Bahasa Melayu' },
-    { code: 'fil', label: 'Filipino' },
-    { code: 'lo', label: 'ພາສາລາວ' },
-    { code: 'km', label: 'ភាសាខ្មែរ' },
-    { code: 'my', label: 'မြန်မာ' },
-    { code: 'hi', label: 'हिन्दी' },
-    { code: 'ar', label: 'العربية' }
-];
+watch([translatedText, showTranslation], ([text, shown]) => {
+    if (text && shown) {
+        scrollTranslationIntoView();
+    }
+});
+
+// Danh sách ngôn ngữ dùng chung (đồng bộ với Cài đặt hồ sơ)
+const ALL_LANGUAGES = SUPPORTED_LANGUAGES;
 
 const langSearch = ref('');
 const filteredLanguages = computed(() => {
@@ -751,6 +885,7 @@ onUnmounted(() => {
 
 <template>
   <div
+    ref="containerRef"
     :id="messageId ? 'msg-' + messageId : null"
     :class="[
       'container',
@@ -795,7 +930,14 @@ onUnmounted(() => {
         <!-- Hàng bong bóng tin nhắn kèm nút thao tác nằm ngang hàng ngay bên cạnh -->
         <div class="bubble-row" :class="[`bubble-row--${variant}`, { 'bubble-row--editing': isEditing }]">
             <!-- Khối chứa bong bóng chat và huy hiệu cảm xúc đính kèm sát mép dưới -->
-            <div class="message-bubble-group" :class="`message-bubble-group--${variant}`">
+            <div
+                class="message-bubble-group"
+                :class="`message-bubble-group--${variant}`"
+                @touchstart.passive="startLongPress($event)"
+                @touchend="cancelLongPress"
+                @touchmove="cancelLongPress"
+                @contextmenu.prevent
+            >
 
                 <!-- 1. Trạng thái tin nhắn đã bị thu hồi (Ưu tiên kiểm tra đầu tiên) -->
                 <div v-if="isRevoked" :class="['message', 'message--revoked']">
@@ -1006,37 +1148,17 @@ onUnmounted(() => {
                                             <font-awesome-icon icon="language" class="lang-icon" />
                                         </button>
 
-                                        <!-- POPUP CHỌN NGÔN NGỮ (Tự động lật lên hoặc xuống) -->
+                                        <!-- POPUP CHỌN NGÔN NGỮ (dùng chung component LanguagePicker với Cài đặt hồ sơ) -->
                                         <div
                                             v-if="showLangMenu"
                                             :class="['lang-dropdown', `lang-dropdown--${dropdownPlacement}`]"
                                             @click.stop
                                         >
-                                            <div class="lang-search-box">
-                                                <input
-                                                    v-model="langSearch"
-                                                    type="text"
-                                                    placeholder="Tìm kiếm..."
-                                                    class="lang-search-input"
-                                                    @click.stop
-                                                />
-                                            </div>
-
-                                            <div class="lang-list-scroll">
-                                                <div
-                                                    v-for="lang in filteredLanguages"
-                                                    :key="lang.code"
-                                                    :class="['lang-opt', { 'lang-opt--active': currentTargetLang === lang.code }]"
-                                                    @click.stop="handleSelectLanguage(lang.code)"
-                                                >
-                                                    <span>{{ lang.label }}</span>
-                                                    <font-awesome-icon v-if="currentTargetLang === lang.code" icon="check" class="opt-check" />
-                                                </div>
-
-                                                <div v-if="filteredLanguages.length === 0" class="lang-empty">
-                                                    Không tìm thấy
-                                                </div>
-                                            </div>
+                                            <LanguagePicker
+                                                panel-only
+                                                :model-value="currentTargetLang"
+                                                @update:model-value="handleSelectLanguage"
+                                            />
                                         </div>
                                     </div>
                                 </div>
@@ -1139,12 +1261,16 @@ onUnmounted(() => {
                             class="quick-reaction-bar"
                             :class="`quick-reaction-bar--${variant}`"
                             @click.stop
+                            @touchmove.prevent="handleReactBarTouchMove"
+                            @touchend="handleReactBarTouchEnd"
                         >
                             <button
                                 v-for="item in AVAILABLE_REACTIONS"
                                 :key="item.type"
                                 type="button"
                                 class="quick-reaction-btn"
+                                :class="{ 'is-touch-hovered': hoveredReactionType === item.type }"
+                                :data-reaction-type="item.type"
                                 :title="item.label"
                                 @click="handleSelectReaction(item.type)"
                             >
@@ -1205,6 +1331,14 @@ onUnmounted(() => {
                             <font-awesome-icon icon="reply" class="opt-icon"/>
                             <span>Trả lời</span>
                         </div>
+                        <div class="dropdown-opt mobile-only-opt" @click="showMenu = false; emit('togglePin', messageId)">
+                            <font-awesome-icon icon="thumbtack" class="opt-icon"/>
+                            <span>{{ isPinned ? 'Bỏ ghim' : 'Ghim tin nhắn' }}</span>
+                        </div>
+                        <div v-if="messageType === 'TEXT' && !isRevoked" class="dropdown-opt mobile-only-opt" @click="showMenu = false; handleTranslate()">
+                            <font-awesome-icon icon="language" class="opt-icon"/>
+                            <span>Dịch tin nhắn</span>
+                        </div>
                         <div v-if="messageType === 'TEXT' && !isRevoked" class="dropdown-opt" @click="handleSuggestPollClick">
                             <font-awesome-icon icon="chart-simple" class="opt-icon"/>
                             <span>Tạo bình chọn (AI)</span>
@@ -1231,6 +1365,127 @@ onUnmounted(() => {
         </div>
       </div>
   </div>
+
+  <!-- [RESPONSIVE] Popup ấn giữ tin nhắn trên Mobile (Teleport lên body để không bao giờ bị tin nhắn khác che) -->
+  <Teleport to="body">
+    <div
+      v-if="showMobileContextMenu"
+      class="mobile-ctx-backdrop"
+      @click="closeMobileContextMenu"
+    >
+      <!-- [RESPONSIVE] Bản nổi của tin nhắn đang được giữ (khớp 100% định dạng & HTML gốc) -->
+      <div
+        v-if="mobileHighlightHtml"
+        class="mobile-ctx-highlight-bubble"
+        :class="`message--${variant}`"
+        :style="mobileHighlightStyle"
+        v-html="mobileHighlightHtml"
+        @click.stop
+      ></div>
+
+      <!-- Thanh 5 icon react luôn ở PHẦN TRÊN tin nhắn (lật xuống nếu chạm mép trên), rê ngón tay phóng to kiểu Messenger -->
+      <div
+        class="mobile-ctx-reactions"
+        :style="mobileReactStyle"
+        @click.stop
+        @contextmenu.prevent
+        @touchmove.prevent="handleReactBarTouchMove"
+        @touchend="handleReactBarTouchEnd"
+      >
+        <button
+          v-for="item in AVAILABLE_REACTIONS"
+          :key="item.type"
+          type="button"
+          class="mobile-ctx-react-btn"
+          :class="{ 'is-touch-hovered': hoveredReactionType === item.type }"
+          :data-reaction-type="item.type"
+          :title="item.label"
+          @click="handleSelectReaction(item.type); closeMobileContextMenu()"
+        >
+          {{ item.emoji }}
+        </button>
+      </div>
+
+      <!-- Danh sách thao tác dọc (tự lật lên trên react & đảo ngược thứ tự đối xứng khi chạm mép dưới) -->
+      <div
+        class="mobile-ctx-list"
+        :class="`mobile-ctx-list--${mobileMenuPlacement}`"
+        :style="mobileMenuStyle"
+        @click.stop
+        @contextmenu.prevent
+      >
+        <button
+          v-if="messageType === 'TEXT' && !isRevoked"
+          type="button"
+          class="mobile-ctx-item"
+          @click="handleCopyMessage(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="copy" class="mobile-ctx-icon" />
+          <span>{{ isCopied ? 'Đã sao chép' : 'Sao chép' }}</span>
+        </button>
+        <button
+          type="button"
+          class="mobile-ctx-item"
+          @click="handleReplyClick(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="reply" class="mobile-ctx-icon" />
+          <span>Trả lời</span>
+        </button>
+        <button
+          type="button"
+          class="mobile-ctx-item"
+          @click="emit('togglePin', messageId); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="thumbtack" class="mobile-ctx-icon" />
+          <span>{{ isPinned ? 'Bỏ ghim' : 'Ghim' }}</span>
+        </button>
+        <button
+          v-if="messageType === 'TEXT' && !isRevoked"
+          type="button"
+          class="mobile-ctx-item"
+          @click="handleTranslate(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="language" class="mobile-ctx-icon" />
+          <span>Dịch</span>
+        </button>
+        <button
+          v-if="variant === 'SendTo' && messageType === 'TEXT'"
+          type="button"
+          class="mobile-ctx-item"
+          @click="handleStartEdit(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="pen" class="mobile-ctx-icon" />
+          <span>Chỉnh sửa</span>
+        </button>
+        <button
+          v-if="messageType === 'TEXT' && !isRevoked"
+          type="button"
+          class="mobile-ctx-item"
+          @click="handleSuggestPollClick(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="chart-simple" class="mobile-ctx-icon" />
+          <span>Tạo poll</span>
+        </button>
+        <button
+          type="button"
+          class="mobile-ctx-item"
+          @click="emit('createReminder'); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="calendar-plus" class="mobile-ctx-icon" />
+          <span>Tạo reminder</span>
+        </button>
+        <button
+          v-if="variant === 'SendTo'"
+          type="button"
+          class="mobile-ctx-item mobile-ctx-item--danger"
+          @click="handleRevoke(); closeMobileContextMenu()"
+        >
+          <font-awesome-icon icon="trash" class="mobile-ctx-icon" />
+          <span>Thu hồi</span>
+        </button>
+      </div>
+    </div>
+  </Teleport>
 </template>
 
 <style scoped>
@@ -2655,5 +2910,224 @@ onUnmounted(() => {
 
 .message--SendTo :deep(.mention-tag--all) {
   color: #fef08a; /* Vàng tươi nổi bật trên nền xanh */
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): kéo rộng bong bóng tin nhắn, chỉ hiện 1 icon react bên cạnh, ấn giữ xổ menu dọc lớn */
+.mobile-only-opt {
+  display: none;
+}
+
+@media (max-width: 767px) {
+  .wrapper {
+    max-width: 95% !important;
+  }
+
+  .wrapper--editing {
+    width: 95% !important;
+    max-width: 95% !important;
+  }
+
+  .message {
+    padding: 7px 10px !important;
+    font-size: 14px !important;
+    max-width: 100% !important;
+    /* [RESPONSIVE] Chặn bôi đen / menu copy mặc định của trình duyệt khi ấn giữ tin nhắn trên Mobile */
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  .message-bubble-group {
+    -webkit-user-select: none;
+    user-select: none;
+    -webkit-touch-callout: none;
+  }
+
+  /* [RESPONSIVE] Trên Mobile: chỉ hiện 1 icon Dịch (bự, căn giữa dọc) kế bên tin nhắn, các thao tác khác dùng ấn giữ */
+  .message-actions {
+    display: flex !important;
+    opacity: 0.9 !important;
+    align-items: center !important;
+    align-self: center !important;
+    gap: 0 !important;
+  }
+
+  .message-actions .reaction-trigger-container,
+  .message-actions .reply-btn,
+  .message-actions .pin-btn,
+  .message-actions .menu-container {
+    display: none !important;
+  }
+
+  .message-actions .translate-btn {
+    display: inline-flex !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 28px !important;
+    height: 28px !important;
+    font-size: 14px !important;
+    border-radius: 50% !important;
+  }
+
+  /* [RESPONSIVE] Popup chọn ngôn ngữ dịch hiện canh giữa màn hình & kích thước bự dễ bấm trên Mobile */
+  .lang-dropdown {
+    position: fixed !important;
+    top: 50% !important;
+    left: 50% !important;
+    right: auto !important;
+    bottom: auto !important;
+    transform: translate(-50%, -50%) !important;
+    width: 86vw !important;
+    max-width: 320px !important;
+    max-height: 70dvh !important;
+    overflow-y: auto !important;
+    padding: 8px !important;
+    border-radius: 16px !important;
+    box-shadow: 0 18px 48px rgba(15, 23, 42, 0.28), 0 0 0 100vmax rgba(15, 23, 42, 0.25) !important;
+    z-index: 9999 !important;
+  }
+
+  .lang-dropdown button,
+  .lang-dropdown .lang-option {
+    padding: 12px 14px !important;
+    font-size: 15px !important;
+    border-radius: 10px !important;
+  }
+}
+
+/* [RESPONSIVE] Bản nổi tin nhắn đang được ấn giữ trên nền mờ */
+.mobile-ctx-highlight-bubble {
+  padding: 8px 12px;
+  border-radius: 16px;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 14px;
+  line-height: 1.45;
+  word-break: break-word;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.24);
+  pointer-events: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mobile-ctx-highlight-bubble--default {
+  background: #ffffff;
+  color: #1e293b;
+}
+
+.mobile-ctx-highlight-bubble--SendTo {
+  background: #2f5fd0;
+  color: #ffffff;
+}
+
+/* [RESPONSIVE] Căn giữa dọc thanh tiện ích theo đúng .message (bù chiều cao .time-row nếu có) trên mọi màn hình */
+.bubble-row {
+  align-items: center;
+}
+
+.bubble-row .message-actions {
+  align-self: center;
+}
+
+.bubble-row:has(.time-row) .message-actions {
+  margin-bottom: 20px;
+}
+
+/* [RESPONSIVE] Style cho popup ấn giữ tin nhắn trên Mobile (Teleport to body) */
+.mobile-ctx-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 9998;
+  background: rgba(15, 23, 42, 0.18);
+  backdrop-filter: blur(1px);
+}
+
+.mobile-ctx-reactions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 2px;
+  background: #ffffff;
+  padding: 2px 5px;
+  border-radius: 999px;
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.22);
+  border: 1px solid #e2e8f0;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mobile-ctx-react-btn {
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  font-size: 21px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: transform 0.14s cubic-bezier(0.34, 1.56, 0.64, 1);
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mobile-ctx-react-btn.is-touch-hovered {
+  transform: scale(1.45) translateY(-6px);
+}
+
+.mobile-ctx-list {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 5px;
+  box-shadow: 0 12px 32px rgba(15, 23, 42, 0.22);
+  border: 1px solid #e2e8f0;
+  font-family: 'Quicksand', sans-serif;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+/* Khi lật ngược lên trên: đảo ngược thứ tự tùy chọn để đối xứng */
+.mobile-ctx-list--top {
+  flex-direction: column-reverse;
+}
+
+.mobile-ctx-item {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+  width: 100%;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #1e293b;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 13.5px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
+.mobile-ctx-item:active {
+  background: #f1f5f9;
+}
+
+.mobile-ctx-item--danger {
+  color: #dc2626;
+}
+
+.mobile-ctx-icon {
+  width: 15px;
+  text-align: center;
 }
 </style>

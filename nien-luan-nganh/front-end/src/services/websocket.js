@@ -1,6 +1,24 @@
 import { useChatStore } from '@/stores/chat'
 import { useNotificationStore } from '@/stores/notification'
 import { isTokenExpired, onTokenRefreshed, refreshAccessToken } from './tokenService'
+import { useAuthStore } from '@/stores/auth'
+
+// Hàm bảo vệ singleton: chỉ hiển thị thông báo khóa tài khoản đúng 1 lần duy nhất rồi chuyển trang
+function handleAccountBanned(message) {
+  if (window.__isBannedHandling) return
+  window.__isBannedHandling = true
+
+  try {
+    if (wsService) wsService.disconnect()
+  } catch { }
+  try {
+    localStorage.clear()
+    sessionStorage.clear()
+  } catch { }
+
+  alert(message || 'Tài khoản của bạn đã bị khóa bởi quản trị viên.')
+  window.location.href = '/login'
+}
 
 // Map lưu trữ các hàm hủy đăng ký (unsubscribe) theo từng phòng chat (key = roomId)
 const roomUnsubscribers = new Map()
@@ -246,9 +264,18 @@ class NativeStompClient {
         continue
       }
 
-      // Gói tin báo lỗi từ Spring STOMP Broker (ví dụ token hết hạn hoặc chưa xác thực)
+      // Gói tin báo lỗi từ Spring STOMP Broker (ví dụ tài khoản bị khóa hoặc token hết hạn)
       if (command === 'ERROR') {
-        console.warn('⚠️ [WebSocket STOMP ERROR Frame]:', trimmedFrame)
+        const fullMsg = lines.join('\n')
+        console.warn('⚠️ [WebSocket STOMP ERROR Frame]:', fullMsg)
+
+        // 1. Xử lý khi tài khoản bị Admin khóa
+        if (fullMsg.includes('USER_BANNED') || fullMsg.includes('bị khóa')) {
+          handleAccountBanned('Tài khoản của bạn đã bị khóa bởi quản trị viên.')
+          continue
+        }
+
+        // 2. Xử lý khi token hết hạn hoặc chưa xác thực
         if (
           trimmedFrame.includes('Unauthorized') ||
           trimmedFrame.includes('Token') ||
@@ -413,6 +440,39 @@ export function initGlobalWebSocket(token) {
 
   wsService.connect(token, () => {
     const chatStore = useChatStore()
+    const authStore = useAuthStore()
+
+    // 0. Lắng nghe kênh riêng của tài khoản để nhận sự kiện khóa/mở khóa/cập nhật tên từ Admin
+    let currentUserId = authStore.user?.userId || authStore.user?.id
+    if (!currentUserId && token) {
+      try {
+        const payload = JSON.parse(atob(token.split('.')[1]))
+        currentUserId = payload.sub
+      } catch (e) { }
+    }
+
+    if (currentUserId) {
+      wsService.subscribe(`/topic/users.${currentUserId}.status`, (event) => {
+        console.log('🛡️ [Kênh cá nhân - Trạng thái tài khoản]:', event)
+        if (!event) return
+
+        if (event.action === 'LOCKED' || event.isBanned) {
+          handleAccountBanned(event.message)
+          return
+        }
+
+        if (event.action === 'PROFILE_UPDATED') {
+          if (authStore.user) {
+            if (event.username) authStore.user.username = event.username
+            if (event.email !== undefined) authStore.user.email = event.email
+            if (event.phoneNumber !== undefined) authStore.user.phoneNumber = event.phoneNumber
+            if (event.role) authStore.user.role = event.role
+            if (event.description !== undefined) authStore.user.description = event.description
+            localStorage.setItem('currentUser', JSON.stringify(authStore.user))
+          }
+        }
+      })
+    }
 
     // Chỉ đăng ký các kênh toàn cục 1 lần duy nhất, tránh duplicate listener khi chuyển trang
     if (!isGlobalSubscribed) {
@@ -422,8 +482,29 @@ export function initGlobalWebSocket(token) {
       const unsubPresence = wsService.subscribe('/topic/users.presence', (presenceEvent) => {
         console.log('📡 [Event Presence/User]:', presenceEvent)
         if (presenceEvent && presenceEvent.userId) {
+          // Kiểm tra xem sự kiện có nhắm vào chính tài khoản đang đăng nhập này không
+          const myUserId = authStore.user?.userId || authStore.user?.id || currentUserId
+          const isMe = myUserId && String(presenceEvent.userId).toLowerCase() === String(myUserId).toLowerCase()
+
+          if (isMe) {
+            if (presenceEvent.type === 'USER_LOCKED' || presenceEvent.action === 'LOCKED' || presenceEvent.isBanned === true) {
+              console.warn('⛔ [Bị khóa]: Tài khoản của bạn đã bị Admin khóa!')
+              handleAccountBanned(presenceEvent.message)
+              return
+            }
+            if (presenceEvent.type === 'USER_PROFILE_UPDATED' || presenceEvent.action === 'PROFILE_UPDATED') {
+              if (authStore.user) {
+                if (presenceEvent.username) authStore.user.username = presenceEvent.username
+                if (presenceEvent.avatarUrl) authStore.user.avatarUrl = presenceEvent.avatarUrl
+                localStorage.setItem('currentUser', JSON.stringify(authStore.user))
+              }
+            }
+          }
+
           if (presenceEvent.type === 'USER_AVATAR_UPDATED' && presenceEvent.avatarUrl) {
             chatStore.updateUserAvatar(presenceEvent.userId, presenceEvent.avatarUrl)
+          } else if (presenceEvent.type === 'USER_PROFILE_UPDATED') {
+            chatStore.updateUserProfile?.(presenceEvent.userId, presenceEvent)
           } else {
             const isOnline = presenceEvent.isOnline ?? presenceEvent.online ?? false
             chatStore.updatePresence(presenceEvent.userId, isOnline, presenceEvent.lastSeenAt)

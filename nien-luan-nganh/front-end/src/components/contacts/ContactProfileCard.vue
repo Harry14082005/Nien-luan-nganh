@@ -1,15 +1,21 @@
 <script setup>
 import { computed } from 'vue'
 import IconMessageSquare from '@/components/icons/IconMessageSquare.vue'
+import ContactMenu from './ContactMenu.vue'
 
 const props = defineProps({
   contact: {
     type: Object,
     required: true,
   },
+  // [RESPONSIVE] Ẩn nút 3 chấm nội bộ & dịch status-pill sang trái khi dùng trong popup đã có sẵn nút 3 chấm + nút đóng
+  showBannerMenu: {
+    type: Boolean,
+    default: true,
+  },
 })
 
-const emit = defineEmits(['message', 'add-friend', 'cancel-friend-request', 'unblock', 'block'])
+const emit = defineEmits(['message', 'add-friend', 'cancel-friend-request', 'unblock', 'block', 'remove'])
 
 const palette = [
   { bg: '#FFE9DC', color: '#D2693B' },
@@ -84,6 +90,17 @@ function onBlock() {
         <circle cx="500" cy="80" r="90" stroke="rgba(255, 255, 255, 0.1)" stroke-width="1.5" />
         <circle cx="500" cy="80" r="40" stroke="rgba(255, 255, 255, 0.08)" stroke-width="1.5" />
       </svg>
+
+      <!-- [RESPONSIVE] Đem status-pill và nút 3 chấm lên góc trên bên phải banner, đồng bộ chiều cao -->
+      <div class="banner-top-actions" :class="{ 'banner-top-actions--offset': !showBannerMenu }">
+        <div class="status-pill" :class="{ 'is-online': isOnline }">
+          <span class="pill-dot"></span>
+          <span class="pill-text">{{ statusLabel }}</span>
+        </div>
+        <div v-if="showBannerMenu && !contact.isMe && !contact.isBlocked" class="banner-menu-btn">
+          <ContactMenu @block="onBlock" @remove="emit('remove', contact)" />
+        </div>
+      </div>
     </div>
 
     <!-- Main Card Body -->
@@ -110,11 +127,6 @@ function onBlock() {
           <div class="name-column">
             <h2 class="user-name">{{ contact.name }}</h2>
             <p class="user-role">{{ contact.role || 'Thành viên' }}</p>
-          </div>
-
-          <div class="status-pill" :class="{ 'is-online': isOnline }">
-            <span class="pill-dot"></span>
-            <span class="pill-text">{{ statusLabel }}</span>
           </div>
         </div>
 
@@ -203,7 +215,42 @@ function onBlock() {
   position: relative;
   height: 140px;
   background: linear-gradient(135deg, #3275ea 0%, #4686f5 60%, #68a0ff 100%);
-  overflow: hidden;
+  overflow: visible;
+}
+
+/* [RESPONSIVE] Nhóm status-pill + nút 3 chấm góc trên bên phải banner đồng bộ chiều cao 32px */
+.banner-top-actions {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 10;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.banner-top-actions--offset {
+  right: 98px;
+}
+
+.banner-top-actions .status-pill {
+  height: 32px;
+  padding: 0 12px;
+  box-sizing: border-box;
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+}
+
+.banner-menu-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 999px;
+  background-color: rgba(255, 255, 255, 0.92);
+  backdrop-filter: blur(4px);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #334155;
 }
 
 .banner-pattern {

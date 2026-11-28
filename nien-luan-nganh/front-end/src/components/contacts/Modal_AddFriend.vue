@@ -2,6 +2,8 @@
 import { ref, watch, onMounted } from 'vue'
 import * as userApi from '@/api/user.api'
 import { getFriends, getPendingFriendships, sendFriendRequest } from '@/api/contacts.api'
+import { getImageUrl } from '@/api/user.api'
+
 
 const props = defineProps({
   friendIds: { type: Array, default: () => [] }, // userId những người đã là bạn
@@ -178,7 +180,7 @@ const handleAddFriend = async (user) => {
             <div class="user-avatar-wrap">
               <img
                 v-if="user.avatarUrl"
-                :src="user.avatarUrl"
+                :src="getImageUrl(user.avatarUrl)"
                 class="user-avatar-img"
                 alt=""
               />

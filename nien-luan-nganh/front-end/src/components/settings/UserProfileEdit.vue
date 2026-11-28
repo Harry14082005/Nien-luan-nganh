@@ -1,7 +1,9 @@
 <script setup>
 import { ref, reactive, watch } from 'vue'
 import AvatarUploadModal from '@/components/common/AvatarUploadModal.vue'
+import LanguagePicker from '@/components/common/LanguagePicker.vue'
 import { uploadAvatar, updateProfile, getImageUrl } from '@/api/user.api'
+import { formatLanguageLabel } from '@/constants/languages'
 
 const props = defineProps({
   user: {
@@ -15,6 +17,10 @@ const props = defineProps({
       avatar: '',
       online: true,
     }),
+  },
+  showLanguage: {
+    type: Boolean,
+    default: true,
   },
 })
 
@@ -111,9 +117,7 @@ function formatGender(val) {
 }
 
 function formatLanguage(val) {
-  if (!val || val === 'vi') return 'Tiếng Việt (vi)'
-  if (val === 'en') return 'English (en)'
-  return val
+  return formatLanguageLabel(val)
 }
 
 function openEditModal() {
@@ -201,6 +205,16 @@ watch(
             fill="rgba(255, 255, 255, 0.2)"
           />
         </svg>
+
+        <!-- [RESPONSIVE] Nút icon Chỉnh sửa hồ sơ ở góc trên bên phải banner (mọi giao diện) -->
+        <button
+          type="button"
+          class="banner-edit-icon-btn"
+          title="Chỉnh sửa hồ sơ"
+          @click="openEditModal"
+        >
+          <font-awesome-icon icon="pen" />
+        </button>
       </div>
 
       <!-- Card Body -->
@@ -256,23 +270,6 @@ watch(
               </label>
             </div>
           </div>
-
-          <button class="btn-edit" @click="openEditModal">
-            <svg
-              width="16"
-              height="16"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <path d="M12 20h9" />
-              <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z" />
-            </svg>
-            <span>Chỉnh sửa hồ sơ</span>
-          </button>
         </div>
 
         <!-- Name & Handle Details -->
@@ -369,30 +366,31 @@ watch(
           <div class="info-value bio-text">{{ user.description || user.bio || 'Chưa cập nhật' }}</div>
         </div>
 
-        <div class="divider"></div>
-
-        <!-- Ngôn ngữ ưa thích -->
-        <div class="info-row">
-          <div class="info-label-group">
-            <svg
-              class="info-icon"
-              width="18"
-              height="18"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              stroke-width="2"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <circle cx="12" cy="12" r="10" />
-              <line x1="2" y1="12" x2="22" y2="12" />
-              <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
-            </svg>
-            <span class="info-label">Ngôn ngữ ưa thích</span>
+        <!-- Ngôn ngữ ưa thích (chỉ hiển thị ở trang Người dùng, ẩn ở Admin) -->
+        <template v-if="showLanguage">
+          <div class="divider"></div>
+          <div class="info-row">
+            <div class="info-label-group">
+              <svg
+                class="info-icon"
+                width="18"
+                height="18"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="2"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <circle cx="12" cy="12" r="10" />
+                <line x1="2" y1="12" x2="22" y2="12" />
+                <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+              </svg>
+              <span class="info-label">Ngôn ngữ ưa thích</span>
+            </div>
+            <div class="info-value">{{ formatLanguage(user.preferredLanguage) }}</div>
           </div>
-          <div class="info-value">{{ formatLanguage(user.preferredLanguage) }}</div>
-        </div>
+        </template>
       </div>
     </div>
 
@@ -453,12 +451,9 @@ watch(
             ></textarea>
           </div>
 
-          <div class="form-group">
+          <div v-if="showLanguage" class="form-group">
             <label>Ngôn ngữ ưa thích</label>
-            <select v-model="editForm.preferredLanguage" class="form-select">
-              <option value="vi">Tiếng Việt (vi)</option>
-              <option value="en">English (en)</option>
-            </select>
+            <LanguagePicker v-model="editForm.preferredLanguage" />
           </div>
         </div>
 
@@ -512,7 +507,9 @@ watch(
   flex-direction: column;
   gap: 24px;
   font-family: 'Quicksand', sans-serif;
-  width: 80%;
+  width: 100%;
+  max-width: 850px;
+  margin: 0 auto;
   align-self: center;
 }
 
@@ -1074,5 +1071,67 @@ watch(
   padding: 10px 18px;
   z-index: 1200;
   box-shadow: 0 4px 14px rgba(0,0,0,0.1);
+}
+
+/* [RESPONSIVE] Nút icon chỉnh sửa hồ sơ trên góc trên phải banner */
+.banner-edit-icon-btn {
+  position: absolute;
+  top: 14px;
+  right: 14px;
+  z-index: 5;
+  width: 34px;
+  height: 34px;
+  border-radius: 10px;
+  border: none;
+  background-color: rgba(255, 255, 255, 0.9);
+  color: #2563eb;
+  font-size: 14px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(15, 23, 42, 0.12);
+  transition: transform 0.15s ease, background-color 0.15s ease;
+}
+
+.banner-edit-icon-btn:hover {
+  background-color: #ffffff;
+  transform: translateY(-1px);
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): thu gọn padding & chiều cao hồ sơ để hiển thị gọn, ít phải cuộn */
+@media (max-width: 767px) {
+  .user-profile-container {
+    gap: 12px;
+  }
+
+  .banner {
+    height: 82px;
+  }
+
+  .card-body {
+    padding: 0 14px 16px;
+  }
+
+  .avatar-action-row {
+    margin-top: -36px;
+    margin-bottom: 10px;
+  }
+
+  .avatar-wrapper {
+    width: 72px;
+    height: 72px;
+  }
+
+  .avatar-click-zone {
+    width: 100%;
+    height: 100%;
+  }
+
+  .info-card,
+  .profile-details-card {
+    padding: 14px;
+    border-radius: 14px;
+  }
 }
 </style>

@@ -15,6 +15,11 @@ const props = defineProps({
 const auth = useAuthStore()
 const { user: me } = storeToRefs(auth)
 
+const isAdmin = computed(() => {
+  const role = me.value?.role
+  return role === 'ADMIN' || role === 'SUPER_ADMIN'
+})
+
 const myInitials = computed(() => {
   const w = (me.value?.username || '').trim().split(/\s+/).filter(Boolean)
   if (!w.length) return '  '
@@ -35,6 +40,7 @@ const activeTab = computed(() => {
   if (route.path.startsWith('/chat')) return 'message'
   if (route.path.startsWith('/private-space')) return 'home'
   if (route.path.startsWith('/settings')) return 'setting'
+  if (route.path.startsWith('/admin')) return 'admin'
   return 'message'
 })
 
@@ -113,6 +119,23 @@ function navigateTo(page, targetPath) {
       >
         <div class="icon-box">
           <font-awesome-icon class="nav-icon" icon="gear" />
+          <span class="dot"></span>
+        </div>
+      </div>
+
+      <!-- Quản trị hệ thống / Admin Portal (Chỉ hiển thị cho Quản trị viên) -->
+      <div
+        v-if="isAdmin"
+        class="nav-item"
+        :class="{ active: activeTab === 'admin' }"
+        title="Trung tâm quản trị (Admin)"
+        role="button"
+        tabindex="0"
+        @click="navigateTo('admin', '/admin')"
+        @keydown.enter="navigateTo('admin', '/admin')"
+      >
+        <div class="icon-box">
+          <font-awesome-icon class="nav-icon" icon="user-shield" />
           <span class="dot"></span>
         </div>
       </div>
@@ -315,5 +338,79 @@ function navigateTo(page, targetPath) {
   color: #ffffff;
   background: linear-gradient(135deg, #3b82f6, #6366f1);
   border-radius: 0.9rem;
+}
+
+/* [RESPONSIVE] Tablet (768px - 1024px): thu gọn nhẹ thanh nav dọc */
+@media (max-width: 1024px) {
+  .sidebar {
+    width: var(--nav-width-tablet, 68px);
+    padding: 14px 0;
+  }
+
+  .navigation {
+    gap: 24px;
+    font-size: 22px;
+    margin-top: 28px;
+  }
+
+  .icon-box {
+    width: 44px;
+    height: 44px;
+  }
+}
+
+/* [RESPONSIVE] Mobile (<= 767px): chuyển 4 nút điều hướng thành Bottom Navigation Bar */
+@media (max-width: 767px) {
+  .sidebar {
+    position: fixed;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    width: 100%;
+    height: var(--nav-height-mobile, 58px);
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    padding: 0 8px;
+    z-index: 1200;
+    border-top: 1px solid rgba(255, 255, 255, 0.1);
+    box-shadow: 0 -2px 12px rgba(15, 37, 71, 0.18);
+  }
+
+  .logo,
+  .account {
+    display: none;
+  }
+
+  .navigation {
+    flex-direction: row;
+    justify-content: space-around;
+    align-items: center;
+    gap: 0;
+    margin-top: 0;
+    width: 100%;
+    height: 100%;
+    font-size: 20px;
+  }
+
+  .nav-item {
+    flex: 1;
+    height: 100%;
+    align-items: center;
+  }
+
+  .icon-box {
+    width: 44px;
+    height: 44px;
+  }
+
+  .nav-item.active::before {
+    left: 50%;
+    top: 0;
+    transform: translateX(-50%);
+    width: 28px;
+    height: 3px;
+    border-radius: 0 0 4px 4px;
+  }
 }
 </style>

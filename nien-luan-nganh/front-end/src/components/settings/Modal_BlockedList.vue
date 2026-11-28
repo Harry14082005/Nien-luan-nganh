@@ -2,7 +2,9 @@
 import { ref, onMounted } from 'vue'
 import { getBlockedUsers, unblockUser } from '@/api/contacts.api'
 import { getImageUrl } from '@/api/user.api'
+import { useChatStore } from '@/stores/chat'
 
+const chatStore = useChatStore()
 const emit = defineEmits(['close', 'unblocked'])
 
 const blockedList = ref([])
@@ -50,6 +52,15 @@ const handleUnblock = async (item) => {
     blockedList.value = blockedList.value.filter(
       (b) => (b.friend?.userId || b.friendshipId) !== (targetId || item.friendshipId),
     )
+    // Cập nhật lại store phòng chat nếu đang có phòng DIRECT với người này
+    chatStore.rooms.forEach((r) => {
+      if (r.roomType === 'DIRECT' && (r.peerId === targetId || r.userId === targetId)) {
+        chatStore.updateRoomBlockStatus(r.roomId, {
+          isBlockedByMe: false,
+          isBlockedByOther: false,
+        })
+      }
+    })
     successMsg.value = `Đã bỏ chặn ${item.friend?.username || 'người dùng'}.`
     emit('unblocked', item.friend)
     setTimeout(() => {
@@ -87,7 +98,6 @@ const handleUnblock = async (item) => {
           </div>
           <div>
             <h3>Danh sách chặn</h3>
-            <p class="header-desc">Những người này sẽ không thể liên hệ với bạn trên BlueSpace</p>
           </div>
         </div>
         <button class="close-btn" @click="emit('close')" title="Đóng">✕</button>

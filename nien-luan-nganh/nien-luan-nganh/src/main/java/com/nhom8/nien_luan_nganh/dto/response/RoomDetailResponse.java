@@ -23,4 +23,9 @@ public class RoomDetailResponse {
     private String inviteCode;
     private boolean pendingApproval;
     private LocalDateTime createdAt;
+
+    // Trạng thái chặn đối với phòng DIRECT (1-1)
+    private boolean isBlockedByMe;
+    private boolean isBlockedByOther;
+    private UUID peerId;
 }

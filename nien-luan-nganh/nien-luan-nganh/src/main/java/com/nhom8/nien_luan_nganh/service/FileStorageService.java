@@ -21,8 +21,14 @@ import java.util.UUID;
 @Slf4j
 public class FileStorageService {
     private final FileStorageConfig config;
+    private final CloudinaryService cloudinaryService;
+
     //lưu avatar
     public String saveAvatar(MultipartFile file){
+        if (cloudinaryService != null && cloudinaryService.isConfigured()) {
+            return cloudinaryService.uploadAvatar(file);
+        }
+
         String fileName = UUID.randomUUID() + getExtension(file);
 
         Path dir = getBaseDir().resolve("avatars");
@@ -34,6 +40,10 @@ public class FileStorageService {
 
     //lưu ảnh tin nhắn
     public String saveMessageImage(MultipartFile file, UUID roomId, UUID messageId){
+        if (cloudinaryService != null && cloudinaryService.isConfigured()) {
+            return cloudinaryService.uploadMessageImage(file, roomId, messageId);
+        }
+
         String fileName = UUID.randomUUID() + getExtension(file);
         Path dir = getBaseDir().resolve("messages")
                 .resolve(roomId.toString())
@@ -43,6 +53,10 @@ public class FileStorageService {
 
     //lưu file tin nhắn (giữ lại tên tệp gốc để hiển thị chính xác)
     public String saveMessageFile(MultipartFile file, UUID roomId, UUID messageId){
+        if (cloudinaryService != null && cloudinaryService.isConfigured()) {
+            return cloudinaryService.uploadMessageFile(file, roomId, messageId);
+        }
+
         String originalName = file.getOriginalFilename();
         if (originalName == null || originalName.isBlank()) {
             originalName = UUID.randomUUID() + getExtension(file);
@@ -86,6 +100,15 @@ public class FileStorageService {
         if(storageKey == null || storageKey.isBlank()){
             return;
         }
+
+        // Nếu là URL Cloudinary
+        if (storageKey.startsWith("http://") || storageKey.startsWith("https://")) {
+            if (cloudinaryService != null) {
+                cloudinaryService.deleteByUrl(storageKey);
+            }
+            return;
+        }
+
         try{
             Path filePath = getBaseDir().resolve(storageKey).normalize();
             //không cho truy cập file ngoài thư mục upload
