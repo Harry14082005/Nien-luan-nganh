@@ -147,7 +147,7 @@ const filteredContacts = computed(() => {
         :key="contact.id"
         :name="contact.name"
         :avatar="contact.avatar"
-        :subtitle="contact.role"
+        :subtitle="contact.subtitle || contact.statusText || contact.role"
         :online="contact.online"
         :active="contact.id === selectedId"
         :avatar-size="44"

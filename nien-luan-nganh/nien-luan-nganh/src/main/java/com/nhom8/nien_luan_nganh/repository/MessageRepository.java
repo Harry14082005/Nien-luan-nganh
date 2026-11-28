@@ -155,6 +155,21 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
                         @Param("after") LocalDateTime after,
                         org.springframework.data.domain.Pageable pageable);
 
+        // Lấy ngữ cảnh các tin nhắn TEXT ngay sau tin nhắn đích (trong vòng 10 phút sau anchor)
+        @Query("SELECT m FROM Message m " +
+                        "LEFT JOIN FETCH m.sender " +
+                        "WHERE m.room.roomId = :roomId " +
+                        "AND m.messageType = com.nhom8.nien_luan_nganh.enums.MessageType.TEXT " +
+                        "AND (m.isRevoked = false OR m.isRevoked IS NULL) " +
+                        "AND m.createdAt > :after " +
+                        "AND m.createdAt <= :before " +
+                        "ORDER BY m.createdAt ASC")
+        List<Message> findRecentContextMessagesAfter(
+                        @Param("roomId") UUID roomId,
+                        @Param("after") LocalDateTime after,
+                        @Param("before") LocalDateTime before,
+                        org.springframework.data.domain.Pageable pageable);
+
         // Admin
         // 1. Thống kê số tin nhắn theo khoảng thời gian
         @Query("SELECT COUNT(m) FROM Message m WHERE m.createdAt >= :start AND m.createdAt < :end")

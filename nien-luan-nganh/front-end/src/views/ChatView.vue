@@ -39,6 +39,10 @@ import {
   scorePoll,
   detectPollFromConversation,
   isEligibleForPollButton,
+  scoreReminder,
+  isEligibleForReminderButton,
+  detectReminderClustersFromConversation,
+  resolveMessageAiIntents,
 } from '@/utils/intent-detection'
 
 // =============================================================================
@@ -60,11 +64,17 @@ const showAddMemberModal = ref(false)
 const showCreateReminderModal = ref(false)
 const showCreatePollModal = ref(false)
 
-// State quản lý Gợi ý Poll bằng AI
+// State quản lý Gợi ý Poll & Reminder bằng AI
 const pollPrefillData = ref(null)
 const suggestingPollMessageId = ref(null) // ID tin nhắn đang loading gợi ý poll
-const conversationClusterAnchorIds = ref(new Set()) // Lưu các anchorId từ phát hiện cụm hội thoại
+const reminderPrefillData = ref(null)
+const suggestingReminderMessageId = ref(null) // ID tin nhắn đang loading gợi ý lịch hẹn
+const conversationClusterAnchorIds = ref(new Set()) // Lưu các anchorId từ phát hiện cụm hội thoại cho Poll
+const pollCoveredIds = ref(new Set()) // Lưu các ID tin nhắn phụ trong cụm Poll
+const reminderClusterAnchorIds = ref(new Set()) // Lưu các anchorId từ phát hiện cụm hội thoại cho Lịch hẹn
+const reminderCoveredIds = ref(new Set()) // Lưu các ID tin nhắn phụ trong cụm Lịch hẹn
 const aiSuggestionCache = new Map() // Cache gợi ý AI theo "POLL:msgId" hoặc "REMINDER:msgId"
+const messageAiIntentCache = new Map() // Cache phân giải intent theo msgId để tránh re-calc khi re-render
 
 // Quản lý Modal Xem chi tiết bình chọn (được nâng lên cấp ChatView để không bị unmount khi danh sách tin nhắn thay đổi)
 const activeDetailPollId = ref(null)
@@ -252,6 +262,7 @@ const handleOpenCreateReminder = async () => {
   if (chatStore.activeRoom?.roomType === 'GROUP' && chatStore.activeRoomMembers.length === 0) {
     await chatStore.fetchRoomMembers(chatStore.activeRoomId)
   }
+  reminderPrefillData.value = null
   showCreateReminderModal.value = true
 }
 
@@ -276,63 +287,86 @@ const usedAsPollSourceSet = computed(() => {
   return set
 })
 
-// Bộ nhớ đệm tính điểm regex cho từng tin nhắn (tránh tính lại khi render)
-const messagePollScores = new Map()
+// Bộ nhớ đệm phân giải intent cho từng tin nhắn (tránh tính lại lặp đi lặp lại khi re-render)
+const getResolvedAiIntentForMessage = (msg) => {
+  if (!msg || !msg.messageId) return { showPoll: false, showReminder: false }
+  const msgId = String(msg.messageId)
+  if (messageAiIntentCache.has(msgId)) {
+    return messageAiIntentCache.get(msgId)
+  }
+
+  const resolved = resolveMessageAiIntents({
+    msg,
+    isGroupRoom: chatStore.activeRoom?.roomType === 'GROUP',
+    usedAsPollSourceSet: usedAsPollSourceSet.value,
+    usedAsReminderSourceSet: null,
+    pollClusterAnchorIds: conversationClusterAnchorIds.value,
+    pollCoveredIds: pollCoveredIds.value,
+    reminderClusterAnchorIds: reminderClusterAnchorIds.value,
+    reminderCoveredIds: reminderCoveredIds.value,
+  })
+
+  messageAiIntentCache.set(msgId, resolved)
+  return resolved
+}
 
 // Kiểm tra xem tin nhắn có nên hiển thị nút Tạo poll (tại hàng thời gian) hay không
 const shouldShowPollButtonForMessage = (msg) => {
-  if (!msg || !msg.messageId || !msg.content) return false
-  if (chatStore.activeRoom?.roomType === 'DIRECT') return false // Direct chat không có poll
-
-  const msgId = String(msg.messageId)
-
-  // 1. Kiểm tra điều kiện hợp lệ chung
-  const eligible = isEligibleForPollButton(
-    {
-      type: msg.messageType,
-      revoked: Boolean(msg.isRevoked),
-      createdAt: msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now(),
-      id: msgId,
-    },
-    {
-      usedAsPollSource: usedAsPollSourceSet.value,
-    },
-  )
-  if (!eligible) return false
-
-  // 2. Nếu nằm trong danh sách anchor của cụm hội thoại -> hiện nút
-  if (conversationClusterAnchorIds.value.has(msgId)) {
-    return true
-  }
-
-  // 3. Chấm điểm theo từng tin (cache lại kết quả)
-  if (!messagePollScores.has(msgId)) {
-    const res = scorePoll(msg.content)
-    messagePollScores.set(msgId, res.shouldSuggest)
-  }
-  return messagePollScores.get(msgId)
+  return getResolvedAiIntentForMessage(msg).showPoll
 }
 
-// Bắt cụm hội thoại khi danh sách tin nhắn thay đổi
+// Bắt cụm hội thoại cho Poll và Lịch hẹn (Reminder) khi danh sách tin nhắn hoặc phòng thay đổi
 watch(
-  () => chatStore.messages.length,
+  [() => chatStore.messages.length, () => chatStore.activeRoomId],
   () => {
-    if (chatStore.activeRoom?.roomType === 'DIRECT') return
+    messageAiIntentCache.clear()
+
+    // 1. Quét cụm hội thoại cho Poll (chỉ áp dụng phòng nhóm)
+    if (chatStore.activeRoom?.roomType === 'GROUP' && (chatStore.messages?.length || 0) >= 3) {
+      const normalizedMsgs = chatStore.messages.map((m) => ({
+        id: String(m.messageId),
+        senderId: String(m.sender?.userId || m.senderId || ''),
+        text: m.content || '',
+        createdAt: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
+        type: m.messageType || 'TEXT',
+        revoked: Boolean(m.isRevoked),
+      }))
+
+      const cluster = detectPollFromConversation(normalizedMsgs)
+      if (cluster && cluster.anchorId) {
+        conversationClusterAnchorIds.value = new Set([String(cluster.anchorId)])
+        if (cluster.coversIds && Array.isArray(cluster.coversIds)) {
+          pollCoveredIds.value = new Set(cluster.coversIds.map(String))
+        } else {
+          pollCoveredIds.value = new Set()
+        }
+      } else {
+        conversationClusterAnchorIds.value = new Set()
+        pollCoveredIds.value = new Set()
+      }
+    } else {
+      conversationClusterAnchorIds.value = new Set()
+      pollCoveredIds.value = new Set()
+    }
+
+    // 2. Quét cụm hội thoại cho Lịch hẹn (Reminder)
     const rawList = chatStore.messages || []
-    if (rawList.length < 3) return
+    if (rawList.length >= 2) {
+      const normalizedMsgs = rawList.map((m) => ({
+        id: String(m.messageId),
+        senderId: String(m.sender?.userId || m.senderId || ''),
+        text: m.content || '',
+        createdAt: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
+        type: m.messageType || 'TEXT',
+        revoked: Boolean(m.isRevoked),
+      }))
 
-    const normalizedMsgs = rawList.map((m) => ({
-      id: String(m.messageId),
-      senderId: String(m.sender?.userId || m.senderId || ''),
-      text: m.content || '',
-      createdAt: m.createdAt ? new Date(m.createdAt).getTime() : Date.now(),
-      type: m.messageType || 'TEXT',
-      revoked: Boolean(m.isRevoked),
-    }))
-
-    const cluster = detectPollFromConversation(normalizedMsgs)
-    if (cluster && cluster.anchorId) {
-      conversationClusterAnchorIds.value.add(String(cluster.anchorId))
+      const clusterRes = detectReminderClustersFromConversation(normalizedMsgs)
+      reminderClusterAnchorIds.value = clusterRes.anchorIds || new Set()
+      reminderCoveredIds.value = clusterRes.coveredIds || new Set()
+    } else {
+      reminderClusterAnchorIds.value = new Set()
+      reminderCoveredIds.value = new Set()
     }
   },
   { immediate: true },
@@ -387,6 +421,74 @@ const handleSuggestPollFromMessage = async (messageId) => {
     showCreatePollModal.value = true
   } finally {
     suggestingPollMessageId.value = null
+  }
+}
+
+/// ---- XỬ LÝ AI CHO LỊCH HẸN (REMINDER) ---- ///
+const shouldShowReminderButtonForMessage = (msg) => {
+  return getResolvedAiIntentForMessage(msg).showReminder
+}
+
+const handleSuggestReminderFromMessage = async (messageId) => {
+  if (!chatStore.activeRoomId || !messageId) return
+  if (suggestingReminderMessageId.value) return // Đang phân tích
+
+  const cacheKey = `REMINDER:${messageId}`
+  if (aiSuggestionCache.has(cacheKey)) {
+    reminderPrefillData.value = aiSuggestionCache.get(cacheKey)
+    if (chatStore.activeRoom?.roomType === 'GROUP' && chatStore.activeRoomMembers.length === 0) {
+      await chatStore.fetchRoomMembers(chatStore.activeRoomId)
+    }
+    showCreateReminderModal.value = true
+    return
+  }
+
+  try {
+    suggestingReminderMessageId.value = String(messageId)
+    const res = await chatStore.suggestAiContent(chatStore.activeRoomId, 'REMINDER', messageId)
+
+    if (chatStore.activeRoom?.roomType === 'GROUP' && chatStore.activeRoomMembers.length === 0) {
+      await chatStore.fetchRoomMembers(chatStore.activeRoomId)
+    }
+
+    if (res && res.found && res.data) {
+      const dataToFill = {
+        title: res.data.title || '',
+        description: res.data.description || '',
+        startAt: res.data.startAt || null,
+        endAt: res.data.endAt || null,
+        sourceMessageIds: res.sourceMessageIds || [messageId],
+        isAiGenerated: true,
+      }
+      aiSuggestionCache.set(cacheKey, dataToFill)
+      reminderPrefillData.value = dataToFill
+      showCreateReminderModal.value = true
+    } else {
+      const targetMsg = chatStore.messages.find((m) => String(m.messageId) === String(messageId))
+      reminderPrefillData.value = {
+        title: targetMsg?.content ? targetMsg.content.slice(0, 50) : '',
+        description: targetMsg?.content || '',
+        startAt: null,
+        endAt: null,
+        sourceMessageIds: [messageId],
+        isAiGenerated: false,
+      }
+      showCreateReminderModal.value = true
+    }
+  } catch (err) {
+    console.error('Lỗi nhận diện lịch hẹn bằng AI:', err)
+    const targetMsg = chatStore.messages.find((m) => String(m.messageId) === String(messageId))
+    reminderPrefillData.value = {
+      title: targetMsg?.content ? targetMsg.content.slice(0, 50) : '',
+      description: targetMsg?.content || '',
+      startAt: null,
+      endAt: null,
+      sourceMessageIds: [messageId],
+      isAiGenerated: false,
+    }
+    showCreateReminderModal.value = true
+  } finally {
+    suggestingReminderMessageId.value = null
   }
 }
 
@@ -1876,6 +1978,8 @@ watch(
               :canManageRoom="chatStore.canManageActiveRoom"
               :showPollSuggestBtn="shouldShowPollButtonForMessage(msg)"
               :isSuggestingPoll="suggestingPollMessageId === String(msg.messageId)"
+              :showReminderSuggestBtn="shouldShowReminderButtonForMessage(msg)"
+              :isSuggestingReminder="suggestingReminderMessageId === String(msg.messageId)"
               @togglePin="handleTogglePin"
               @editMessage="handleEditMessage"
               @revokeMessage="handleRevokeMessage"
@@ -1885,6 +1989,7 @@ watch(
               @preview-media="handleOpenMediaPreview"
               @preview-file="handleOpenFilePreview"
               @suggestPoll="handleSuggestPollFromMessage"
+              @suggestReminder="handleSuggestReminderFromMessage"
               @view-user-profile="handleOpenUserProfile"
             />
 
@@ -2077,12 +2182,13 @@ watch(
   <!-- Popup Modal tạo lịch hẹn / nhắc nhở mới -->
   <CreateReminderModal
     :is-open="showCreateReminderModal"
+    :initial-data="reminderPrefillData"
     :room-id="String(chatStore.activeRoomId || '')"
     :room-type="chatStore.activeRoom?.roomType || 'DIRECT'"
     :room-name="chatStore.activeRoom?.roomName || ''"
     :members="chatStore.activeRoomMembers"
     :current-user-id="authStore.user?.userId"
-    @close="showCreateReminderModal = false"
+    @close="showCreateReminderModal = false; reminderPrefillData = null"
     @created="handleMessageSent"
   />
 

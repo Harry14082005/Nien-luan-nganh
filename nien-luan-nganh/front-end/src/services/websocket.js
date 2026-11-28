@@ -1,5 +1,6 @@
 import { useChatStore } from '@/stores/chat'
 import { useNotificationStore } from '@/stores/notification'
+import { isTokenExpired, onTokenRefreshed, refreshAccessToken } from './tokenService'
 
 // Map lưu trữ các hàm hủy đăng ký (unsubscribe) theo từng phòng chat (key = roomId)
 const roomUnsubscribers = new Map()
@@ -33,6 +34,16 @@ class NativeStompClient {
     this.onConnectedCallbacks = [] // Danh sách callback sẽ được gọi khi kết nối thành công
   }
 
+  /**
+   * Cập nhật token mới khi TokenService hoàn tất làm mới Access Token
+   * @param {string} newToken Access token mới
+   */
+  updateToken(newToken) {
+    if (newToken) {
+      this.token = newToken
+    }
+  }
+
   // ---------------------------------------------------------------------------
   // [1.1] KẾT NỐI & TỰ ĐỘNG KẾT NỐI LẠI (CONNECT & AUTO-RECONNECT)
   // ---------------------------------------------------------------------------
@@ -43,12 +54,29 @@ class NativeStompClient {
    * @param {Function} onConnected Callback thực thi khi kết nối thành công
    * @param {Function} onError Callback thực thi khi xảy ra lỗi kết nối
    */
-  connect(token, onConnected, onError) {
+  async connect(token, onConnected, onError) {
     if (token) {
       this.token = token
+    } else if (!this.token) {
+      this.token = localStorage.getItem('accessToken')
     }
     if (onConnected) {
       this.onConnectedCallbacks.push(onConnected)
+    }
+
+    // Nếu token đã hết hạn hoặc sắp hết hạn (trong vòng 30s), làm mới trước khi mở kết nối
+    if (this.token && isTokenExpired(this.token, 30)) {
+      try {
+        console.log('🔄 [WebSocket] Token hết hạn trước khi connect, đang refresh...')
+        const newToken = await refreshAccessToken()
+        if (newToken) {
+          this.token = newToken
+        }
+      } catch (err) {
+        console.error('[WebSocket] Không thể làm mới token trước khi kết nối:', err)
+        if (onError) onError(err)
+        return
+      }
     }
 
     // Nếu socket đã kết nối và đang ở trạng thái OPEN -> thực thi ngay callback và dừng lại
@@ -89,10 +117,23 @@ class NativeStompClient {
     }
 
     // 1. Khi socket TCP/HTTP Handshake mở thành công -> gửi STOMP CONNECT frame
-    this.ws.onopen = () => {
+    this.ws.onopen = async () => {
       console.log('[WebSocket] Socket đã mở, đang gửi STOMP CONNECT frame...')
+      let tokenToSend = this.token || localStorage.getItem('accessToken')
+      if (tokenToSend && isTokenExpired(tokenToSend, 10)) {
+        try {
+          console.log('🔄 [WebSocket] Token hết hạn ngay trước khi gửi STOMP CONNECT, đang refresh...')
+          const refreshed = await refreshAccessToken()
+          if (refreshed) {
+            tokenToSend = refreshed
+            this.token = refreshed
+          }
+        } catch (err) {
+          console.error('[WebSocket] Lỗi làm mới token trước khi gửi CONNECT frame:', err)
+        }
+      }
       // Gửi frame STOMP CONNECT kèm Bearer Token và thỏa thuận heartbeat 10s
-      const connectFrame = `CONNECT\naccept-version:1.2,1.1,1.0\nheart-beat:10000,10000\nAuthorization:Bearer ${this.token}\n\n\0`
+      const connectFrame = `CONNECT\naccept-version:1.2,1.1,1.0\nheart-beat:10000,10000\nAuthorization:Bearer ${tokenToSend}\n\n\0`
       this.ws.send(connectFrame)
     }
 
@@ -116,7 +157,7 @@ class NativeStompClient {
       clearInterval(this.heartbeatTimer)
 
       // Tự động lên lịch kết nối lại nếu người dùng không chủ động đăng xuất
-      if (this.shouldReconnect && this.token) {
+      if (this.shouldReconnect && (this.token || localStorage.getItem('refreshToken'))) {
         this.scheduleReconnect()
       }
     }
@@ -127,10 +168,27 @@ class NativeStompClient {
    */
   scheduleReconnect() {
     clearTimeout(this.reconnectTimer)
-    this.reconnectTimer = setTimeout(() => {
-      if (this.shouldReconnect && this.token && !this.connected && !this.connecting) {
+    this.reconnectTimer = setTimeout(async () => {
+      if (this.shouldReconnect && !this.connected && !this.connecting) {
         console.log('[WebSocket] 🔄 Tự động kết nối lại...')
-        this.connect(this.token)
+        let tokenToUse = this.token || localStorage.getItem('accessToken')
+        if (!tokenToUse || isTokenExpired(tokenToUse, 30)) {
+          try {
+            console.log('🔄 [WebSocket] Token hết hạn/thiếu khi reconnect, đang refresh...')
+            const newToken = await refreshAccessToken()
+            if (newToken) {
+              tokenToUse = newToken
+              this.token = newToken
+            }
+          } catch (err) {
+            console.error('[WebSocket] Lỗi refresh token trong scheduleReconnect:', err)
+            if (this.shouldReconnect && localStorage.getItem('refreshToken')) {
+              this.scheduleReconnect()
+            }
+            return
+          }
+        }
+        this.connect(tokenToUse)
       }
     }, 2500)
   }
@@ -185,6 +243,28 @@ class NativeStompClient {
             console.error('[WebSocket] Lỗi callback onConnected:', e)
           }
         })
+        continue
+      }
+
+      // Gói tin báo lỗi từ Spring STOMP Broker (ví dụ token hết hạn hoặc chưa xác thực)
+      if (command === 'ERROR') {
+        console.warn('⚠️ [WebSocket STOMP ERROR Frame]:', trimmedFrame)
+        if (
+          trimmedFrame.includes('Unauthorized') ||
+          trimmedFrame.includes('Token') ||
+          trimmedFrame.includes('expired')
+        ) {
+          console.log('🔄 [WebSocket] Nhận ERROR do token không hợp lệ/hết hạn. Tiến hành làm mới token...')
+          refreshAccessToken()
+            .then((newToken) => {
+              if (newToken) {
+                this.token = newToken
+              }
+            })
+            .catch((err) => {
+              console.error('[WebSocket] Refresh token thất bại sau khi nhận frame ERROR:', err)
+            })
+        }
         continue
       }
 
@@ -313,6 +393,11 @@ class NativeStompClient {
 
 // Khởi tạo một phiên STOMP WebSocket dùng chung toàn hệ thống
 export const wsService = new NativeStompClient()
+
+// Đăng ký đồng bộ token mới từ TokenService vào WebSocket Client
+onTokenRefreshed((newToken) => {
+  wsService.updateToken(newToken)
+})
 
 // =============================================================================
 // ████  PHẦN 2: ĐĂNG KÝ CÁC KÊNH WEBSOCKET TOÀN CỤC & THEO TỪNG PHÒNG CHAT  ███

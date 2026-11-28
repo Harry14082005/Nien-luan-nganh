@@ -12,6 +12,7 @@ import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.mapper.UserMapper;
 import com.nhom8.nien_luan_nganh.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
@@ -28,6 +29,7 @@ import java.util.UUID;
  * - Đăng xuất.
  */
 @Service
+@Slf4j
 public class AuthService {
 
     @Autowired
@@ -112,6 +114,8 @@ public class AuthService {
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = jwtService.generateRefreshToken(user);
 
+        log.info("Đăng ký tài khoản mới thành công: username={}, role={}, userId={}", user.getUsername(), user.getRole(), user.getUserId());
+
         // 7. Đóng gói kết quả trả về
         return AuthResponse.of(accessToken, refreshToken, userMapper.toUserResponse(user));
     }
@@ -138,11 +142,13 @@ public class AuthService {
 
         // 2. Kiểm tra trạng thái khóa tài khoản
         if (Boolean.TRUE.equals(user.getIsBanned())) {
+            log.warn("Đăng nhập thất bại: Tài khoản '{}' đang bị khóa (BANNED)", identifier);
             throw new AppException(ErrorCode.USER_BANNED);
         }
 
         // 3. Đối soát mật khẩu thô gửi lên với mật khẩu băm trong database
         if (!passwordEncoder.matches(request.getPassword(), user.getPassword())) {
+            log.warn("Đăng nhập thất bại: Sai mật khẩu cho identifier '{}'", identifier);
             throw new AppException(ErrorCode.INVALID_CREDENTIALS);
         }
 
@@ -153,6 +159,8 @@ public class AuthService {
         // 5. Sinh Access Token và Refresh Token mới
         String accessToken = jwtService.generateAccessToken(user);
         String refreshToken = jwtService.generateRefreshToken(user);
+
+        log.info("Người dùng '{}' (userId: {}) đăng nhập thành công", identifier, user.getUserId());
 
         return AuthResponse.of(accessToken, refreshToken, userMapper.toUserResponse(user));
     }
@@ -197,6 +205,8 @@ public class AuthService {
 
         // 4. Sinh Access Token mới (giữ nguyên Refresh Token hiện tại)
         String newAccessToken = jwtService.generateAccessToken(user);
+
+        log.info("Cấp mới Access Token thành công cho userId: {}", user.getUserId());
 
         return AuthResponse.of(newAccessToken, refreshToken, userMapper.toUserResponse(user));
     }

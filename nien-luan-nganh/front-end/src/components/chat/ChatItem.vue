@@ -74,7 +74,7 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
           <span
             v-if="displayText"
             class="last-message"
-            :class="{ 'last-message--bold': isBold }"
+            :class="{ 'last-message--bold': isBold, 'is-online-text': online && displayText === 'Đang hoạt động' }"
           >
             {{ displayText }}
           </span>
@@ -182,6 +182,11 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.last-message.is-online-text {
+  color: #16a34a !important;
+  font-weight: 600;
 }
 
 .last-message--bold,

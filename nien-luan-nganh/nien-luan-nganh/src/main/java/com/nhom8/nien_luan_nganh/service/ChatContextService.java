@@ -2,6 +2,7 @@ package com.nhom8.nien_luan_nganh.service;
 
 import com.nhom8.nien_luan_nganh.entity.Message;
 import com.nhom8.nien_luan_nganh.repository.MessageRepository;
+import com.nhom8.nien_luan_nganh.service.ai.AiPromptBuilder;
 import lombok.Builder;
 import lombok.Getter;
 import lombok.RequiredArgsConstructor;
@@ -43,6 +44,7 @@ public class ChatContextService {
      */
     public ContextResult extractRecentContext(UUID roomId, Message anchor) {
         LocalDateTime anchorTime = anchor.getCreatedAt() != null ? anchor.getCreatedAt() : LocalDateTime.now();
+        // Tìm các tin nhắn trước anchor trong vòng 1 tiếng
         LocalDateTime oneHourBefore = anchorTime.minusHours(1);
 
         // Lấy tối đa 10 tin nhắn TEXT gần nhất trước anchor
@@ -54,12 +56,13 @@ public class ChatContextService {
 
         // Sắp xếp theo thứ tự thời gian tăng dần (từ cũ đến mới)
         List<Message> ordered = new ArrayList<>(beforeMessages);
-        Collections.reverse(ordered);
+        Collections.reverse(ordered); // đảo 
 
         // Thêm chính tin anchor vào cuối cùng
         ordered.add(anchor);
 
         // Cắt từ tin gần anchor ngược lên nếu vượt quá 1500 ký tự (không cắt giữa tin)
+        // và dừng lại khi chạm ranh giới mở chủ đề mới hoặc sự kiện cũ đã chốt trước đó
         int totalChars = 0;
         List<Message> budgeted = new ArrayList<>();
         for (int i = ordered.size() - 1; i >= 0; i--) {
@@ -72,8 +75,50 @@ public class ChatContextService {
                 // Đã vượt ngân sách 1500 ký tự, dừng lấy thêm tin cũ
                 break;
             }
+
+            // Nếu gặp tin nhắn mở chủ đề mới (ví dụ: "thêm nữa", "ngoài ra", "với lại"...)
+            // -> Thêm chính tin nhắn mở đầu này vào ngữ cảnh (để AI nắm mốc ngày/sự kiện) rồi dừng quét ngược tiếp
+            if (i < ordered.size() - 1 && AiPromptBuilder.isTopicShift(content)) {
+                totalChars += content.length();
+                budgeted.add(0, m);
+                log.info("Phát hiện ranh giới chuyển chủ đề tại tin [{}]: '{}'. Dừng lấy ngữ cảnh cũ hơn.", m.getMessageId(), content);
+                break;
+            }
+
+            // QUAN TRỌNG: KHÔNG dùng các từ xác nhận/chốt ("ok", "oke", "okay", "chốt", "được rồi"...)
+            // làm điểm cắt ngữ cảnh, vì chúng xuất hiện giữa mạch hội thoại cùng sự kiện
+            // (ví dụ: "oke dị chốt nha t chuẩn bị đồ" nằm giữa mạch xin riước, rồi vẫn hỏi tiếp "mà đi tới mấy giờ")
+            // Chỉ ngắt ngữ cảnh khi gặp từ khóa chuyển chủ đề RÕ RÀNG (isTopicShift) hoặc khoảng cách thời gian quá xa.
+
             totalChars += content.length();
             budgeted.add(0, m);
+        }
+
+        // Lấy thêm tối đa 5 tin nhắn TEXT ngay sau anchor (trong vòng 10 phút sau anchorTime)
+        // để thu thập các tin nhắn bổ sung giờ/ngày/địa điểm nếu người dùng bấm gợi ý ở tin mở đầu
+        LocalDateTime tenMinutesAfter = anchorTime.plusMinutes(10);
+        List<Message> afterMessages = messageRepository.findRecentContextMessagesAfter(
+                roomId,
+                anchorTime,
+                tenMinutesAfter,
+                PageRequest.of(0, 5));
+
+        for (Message m : afterMessages) {
+            String content = m.getContent() != null ? m.getContent().trim() : "";
+            if (content.length() > 300) {
+                content = content.substring(0, 300);
+            }
+            // Dừng lại nếu gặp tín hiệu chuyển sang chủ đề mới trong các tin nhắn sau anchor
+            if (AiPromptBuilder.isTopicShift(content)) {
+                log.info("Phát hiện chuyển chủ đề tại tin sau anchor [{}]: '{}'. Dừng lấy thêm tin sau.", m.getMessageId(), content);
+                break;
+            }
+            if (totalChars + content.length() > 1500) {
+                // Vượt quá ngân sách 1500 ký tự, dừng lấy thêm
+                break;
+            }
+            totalChars += content.length();
+            budgeted.add(m);
         }
 
         // Đánh số ngắn m1, m2... để AI trích xuất chính xác mà không bịa UUID

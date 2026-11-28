@@ -16,6 +16,7 @@ import com.nhom8.nien_luan_nganh.mapper.UserMapper;
 import com.nhom8.nien_luan_nganh.repository.*;
 
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -25,6 +26,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class ReminderService {
 
     private final ReminderRepository reminderRepository;
@@ -190,6 +192,9 @@ public class ReminderService {
             }
         }
 
+        log.info("Tạo lịch hẹn thành công: reminderId={}, title='{}', type={}, startAt={}, room={}",
+                reminder.getReminderId(), reminder.getTitle(), reminder.getReminderType(), reminder.getStartAt(), roomId);
+
         return reminderResponse;
     }
 
@@ -278,6 +283,8 @@ public class ReminderService {
                     reminder.getReminderId()
             );
         }
+
+        log.info("Cập nhật phản hồi RSVP: reminderId={}, user={}, response={}", reminderId, currentUserId, request.getResponse());
 
         return response;
     }
@@ -435,6 +442,8 @@ public class ReminderService {
             }
         }
 
+        log.info("Hủy lịch hẹn thành công: reminderId={}, canceledBy={}, room={}", reminderId, currentUserId, roomId);
+
         return response;
     }
 
@@ -582,6 +591,7 @@ public class ReminderService {
                             .reminder(response)
                             .build()));
         }
+        log.info("Quét lịch hẹn: Đã chuyển {} lịch hẹn quá hạn sang trạng thái DONE", expired.size());
         return expired.size();
     }
 
@@ -624,6 +634,7 @@ public class ReminderService {
                 }
             }
         }
+        log.info("Quét lịch hẹn: Đã gửi thông báo đến hạn (trong 15p) cho {} lịch hẹn", dueReminders.size());
         return dueReminders.size();
     }
 

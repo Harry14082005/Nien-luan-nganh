@@ -229,7 +229,7 @@ watch(
                 </svg>
               </div>
             </div>
-            <span v-if="user.online" class="status-dot"></span>
+            <span v-if="user.online" class="online-dot"></span>
 
             <!-- Avatar menu -->
             <div v-if="showAvatarMenu" class="avatar-menu" @click.stop>
@@ -584,16 +584,20 @@ watch(
   letter-spacing: -0.5px;
 }
 
-.status-dot {
+
+.online-dot {
   position: absolute;
-  bottom: 2px;
-  right: 2px;
+  right: -2px;
+  bottom: -2px;
   width: 14px;
   height: 14px;
-  background-color: #10b981;
   border-radius: 50%;
-  border: 3px solid #ffffff;
+  background-color: #22c55e;
+  box-shadow: 0 0 0 2px rgba(34, 197, 94, 0.25);
+  border: 1px solid #fff;
 }
+
+
 
 .btn-edit {
   display: inline-flex;

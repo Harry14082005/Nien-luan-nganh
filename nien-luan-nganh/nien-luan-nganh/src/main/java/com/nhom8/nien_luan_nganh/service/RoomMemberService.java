@@ -24,6 +24,7 @@ import com.nhom8.nien_luan_nganh.mapper.RoomMemberMapper;
 import com.nhom8.nien_luan_nganh.mapper.UserMapper;
 import com.nhom8.nien_luan_nganh.repository.*;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -41,6 +42,7 @@ import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RoomMemberService {
     private final UserRepository userRepository;
     private final RoomMemberRepository roomMemberRepository;
@@ -224,6 +226,8 @@ public class RoomMemberService {
             eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, pendingEvent));
         }
 
+        log.info("Thêm thành viên vào phòng: roomId={}, count={}, status={}, byUser={}", roomId, responses.size(), status, currentUserId);
+
         return responses;
     }
 
@@ -385,6 +389,8 @@ public class RoomMemberService {
         removedEvent.put("targetUserId", targetUserId.toString());
         removedEvent.put("wasActive", wasActive);
         eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, removedEvent));
+
+        log.info("Xóa thành viên khỏi phòng: roomId={}, targetUser={}, wasActive={}, removedBy={}", roomId, targetUserId, wasActive, currentUserId);
     }
 
     // tự rời phòng chat nhóm

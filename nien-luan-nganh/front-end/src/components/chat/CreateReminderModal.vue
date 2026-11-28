@@ -32,6 +32,10 @@ const props = defineProps({
     type: [String, Number],
     default: null,
   },
+  initialData: {
+    type: Object,
+    default: null,
+  },
 })
 
 const emit = defineEmits(['close', 'created'])
@@ -49,6 +53,7 @@ const selectedUserIds = ref([])
 const activePreset = ref('30m')
 const submitting = ref(false)
 const errorMessage = ref('')
+const isAiPrefilled = ref(false)
 
 // =============================================================================
 // ████  PHẦN 2: BỘ CHỌN NGÀY GIỜ TÙY CHỈNH (CUSTOM DATE-TIME PICKER)  █████████
@@ -362,24 +367,86 @@ function applyPreset(presetKey) {
   }
 }
 
+// Điền dữ liệu khởi tạo vào form (hỗ trợ cả AI bóc tách lẫn tạo thủ công)
+function applyInitialData(data) {
+  if (data) {
+    title.value = data.title || ''
+    description.value = data.description || ''
+    isAiPrefilled.value = Boolean(data.isAiGenerated)
+
+    if (data.startAt) {
+      startAtInput.value = toDatetimeLocalValue(data.startAt)
+    } else {
+      applyPreset('30m')
+    }
+
+    if (data.endAt) {
+      hasEndAt.value = true
+      endAtInput.value = toDatetimeLocalValue(data.endAt)
+
+      // Kiểm tra ràng buộc: endAt phải sau startAt (phòng trường hợp AI trả về sai ngày)
+      // Ví dụ: startAt=2026-11-25T09:00, endAt=2026-11-24T17:00 -> endAt ngày hôm nay thay vì ngày mai
+      if (data.startAt && endAtInput.value && startAtInput.value) {
+        const startD = new Date(startAtInput.value)
+        const endD = new Date(endAtInput.value)
+        if (!isNaN(startD.getTime()) && !isNaN(endD.getTime()) && endD <= startD) {
+          // Thử đồng bộ ngày của endAt theo ngày của startAt (giữ nguyên giờ)
+          const fixedEnd = new Date(startD)
+          fixedEnd.setHours(endD.getHours(), endD.getMinutes(), 0, 0)
+          if (fixedEnd > startD) {
+            endAtInput.value = toDatetimeLocalValue(fixedEnd)
+          } else {
+            // Nếu vẫn <= startAt, cộng thêm 1 ngày (trường hợp sự kiện qua nửa đêm)
+            fixedEnd.setDate(fixedEnd.getDate() + 1)
+            if (fixedEnd > startD) {
+              endAtInput.value = toDatetimeLocalValue(fixedEnd)
+            } else {
+              // Không thể sửa, ẩn endAt
+              hasEndAt.value = false
+              endAtInput.value = ''
+            }
+          }
+        }
+      }
+    } else {
+      hasEndAt.value = false
+      endAtInput.value = ''
+    }
+  } else {
+    title.value = ''
+    description.value = ''
+    hasEndAt.value = false
+    endAtInput.value = ''
+    isAiPrefilled.value = false
+    applyPreset('30m')
+  }
+}
+
 // Khởi tạo lại form mỗi khi mở Modal
 watch(
   () => props.isOpen,
   (open) => {
     if (open) {
-      title.value = ''
-      description.value = ''
-      reminderType.value = 'GROUP'
-      hasEndAt.value = false
-      endAtInput.value = ''
-      participantScope.value = 'ALL'
-      selectedUserIds.value = (props.members || []).map((m) => m.userId)
       errorMessage.value = ''
       submitting.value = false
       activePickerField.value = null
-      applyPreset('30m')
+      reminderType.value = 'GROUP'
+      participantScope.value = 'ALL'
+      selectedUserIds.value = (props.members || []).map((m) => m.userId)
+      applyInitialData(props.initialData)
     }
   },
+)
+
+// Đồng bộ ngay khi dữ liệu initialData thay đổi hoặc khi AI hoàn tất phân tích
+watch(
+  () => props.initialData,
+  (newVal) => {
+    if (props.isOpen && newVal) {
+      applyInitialData(newVal)
+    }
+  },
+  { deep: true },
 )
 
 watch(hasEndAt, (enabled) => {
@@ -512,6 +579,17 @@ async function handleSubmit() {
             <div v-if="errorMessage" class="rem-error-box">
               <font-awesome-icon icon="circle-xmark" />
               <span>{{ errorMessage }}</span>
+            </div>
+
+            <!-- Huy hiệu thông báo gợi ý bởi AI -->
+            <div v-if="isAiPrefilled" class="rem-ai-banner">
+              <div class="rem-ai-badge-chip">
+                <span class="ai-sparkle">✨</span>
+                <span>AI Trợ lý</span>
+              </div>
+              <div class="rem-ai-banner-desc">
+                Thông tin lịch hẹn đã được AI trích xuất tự động từ tin nhắn. Bạn có thể kiểm tra và tùy chỉnh lại trước khi tạo.
+              </div>
             </div>
 
             <!-- Hàng trên: Tờ lịch xem trước + Nhập tiêu đề & ghi chú -->
@@ -1012,6 +1090,43 @@ async function handleSubmit() {
   display: flex;
   align-items: center;
   gap: 8px;
+}
+
+.rem-ai-banner {
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: linear-gradient(135deg, rgba(45, 116, 168, 0.08) 0%, rgba(99, 102, 241, 0.08) 100%);
+  border: 1px solid rgba(45, 116, 168, 0.22);
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  animation: remPop 0.2s ease-out;
+}
+
+.rem-ai-badge-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #2D74A8;
+  color: #ffffff;
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.2px;
+  flex-shrink: 0;
+  box-shadow: 0 2px 5px rgba(45, 116, 168, 0.25);
+}
+
+.rem-ai-badge-chip .ai-sparkle {
+  font-size: 12px;
+}
+
+.rem-ai-banner-desc {
+  font-size: 12px;
+  color: #1e5277;
+  font-weight: 500;
+  line-height: 1.4;
 }
 
 .rem-top-section {

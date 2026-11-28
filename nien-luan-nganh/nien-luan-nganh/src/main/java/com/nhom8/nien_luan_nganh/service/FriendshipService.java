@@ -11,6 +11,7 @@ import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.mapper.FriendshipMapper;
 import com.nhom8.nien_luan_nganh.repository.FriendshipRepository;
 import com.nhom8.nien_luan_nganh.repository.UserRepository;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +30,7 @@ import java.util.UUID;
  * - Lấy danh sách quan hệ theo trạng thái: Bạn bè (ACCEPTED), Lời mời (PENDING), Đã chặn (BLOCKED).
  */
 @Service
+@Slf4j
 public class FriendshipService {
 
     @Autowired
@@ -127,6 +129,8 @@ public class FriendshipService {
                 saved.getFriendshipId()
         );
 
+        log.info("Gửi lời mời kết bạn: fromUser={} -> toUser={}, friendshipId={}", currentUserId, targetUserId, saved.getFriendshipId());
+
         return friendshipMapper.toFriendshipResponse(saved, currentUserId);
     }
         
@@ -173,6 +177,8 @@ public class FriendshipService {
                 updated.getFriendshipId()
         );
 
+        log.info("Chấp nhận kết bạn thành công: friendshipId={}, user1={}, user2={}", updated.getFriendshipId(), updated.getUser().getUserId(), updated.getFriend().getUserId());
+
         return friendshipMapper.toFriendshipResponse(updated, currentUserId);
     }
 
@@ -199,6 +205,7 @@ public class FriendshipService {
 
         friendship.setFriendshipStatus(FriendshipStatus.DECLINED);
         Friendship updated = friendshipRepository.save(friendship);
+        log.info("Từ chối lời mời kết bạn: friendshipId={}, declinedBy={}", friendshipId, currentUserId);
         return friendshipMapper.toFriendshipResponse(updated, currentUserId);
     }
 
@@ -243,6 +250,7 @@ public class FriendshipService {
         }
 
         // 3. Tiến hành xóa khỏi CSDL đưa về trạng thái không quan hệ
+        log.info("Hủy kết bạn hoặc thu hồi lời mời: friendshipId={}, user={}", friendshipId, currentUserId);
         friendshipRepository.delete(friendship);
     }
 
@@ -296,6 +304,7 @@ public class FriendshipService {
         }
 
         Friendship saved = friendshipRepository.save(friendship);
+        log.info("Chặn người dùng: user={} -> blockedUser={}", currentUserId, targetUserId);
         return friendshipMapper.toFriendshipResponse(saved, currentUserId);
     }
 
@@ -328,6 +337,7 @@ public class FriendshipService {
         }
 
         // 4. Xóa bản ghi đưa quan hệ về NONE (người lạ)
+        log.info("Bỏ chặn người dùng: user={} -> unblockedUser={}", currentUserId, targetUserId);
         friendshipRepository.delete(friendship);
     }
 

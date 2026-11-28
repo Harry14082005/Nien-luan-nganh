@@ -29,6 +29,7 @@ import com.nhom8.nien_luan_nganh.repository.RoomMemberRepository;
 import com.nhom8.nien_luan_nganh.repository.RoomRepository;
 import com.nhom8.nien_luan_nganh.repository.UserRepository;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
@@ -42,6 +43,7 @@ import java.util.*;
 
 @Service
 @RequiredArgsConstructor
+@Slf4j
 public class RoomService {
 
     private final RoomRepository roomRepository;
@@ -80,6 +82,8 @@ public class RoomService {
         if (request.getMemberIds() != null && !request.getMemberIds().isEmpty())
             roomMemberService.addMembersOnCreate(room, request.getMemberIds(), RoomRole.MEMBER);
 
+        log.info("Tạo nhóm chat thành công: roomId={}, name='{}', creator={}", room.getRoomId(), room.getRoomName(), currentUserId);
+
         return roomMapper.toRoomDetailResponse(room);
     }
 
@@ -113,6 +117,8 @@ public class RoomService {
                     // xử lý thêm 2 người vào phòng
                     roomMemberService.addMember(room, currentUserId, RoomRole.MEMBER);
                     roomMemberService.addMember(room, request.getUserId(), RoomRole.MEMBER);
+
+                    log.info("Tạo mới phòng chat 1-1: roomId={}, user1={}, user2={}", room.getRoomId(), currentUserId, request.getUserId());
 
                     return roomMapper.toRoomDetailResponse(room);
                 });

@@ -77,6 +77,10 @@ import {
   faArrowsRotate,
   faExpand,
   faCompress,
+  faLink,
+  faCircleExclamation,
+  faShieldHalved,
+  faTriangleExclamation,
 } from '@fortawesome/free-solid-svg-icons'
 library.add(
   faCopy,
@@ -149,6 +153,10 @@ library.add(
   faXmark,
   faTrashCan,
   faSpinner,
+  faLink,
+  faCircleExclamation,
+  faShieldHalved,
+  faTriangleExclamation,
 )
 async function enableMocking() {
   if (import.meta.env.VITE_USE_MOCK !== 'true') return

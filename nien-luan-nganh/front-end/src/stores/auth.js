@@ -1,8 +1,21 @@
 import { defineStore } from 'pinia'
 import * as authApi from '@/api/auth.api'
 import { initGlobalWebSocket, wsService } from '@/services/websocket'
+import { isTokenExpired, onTokenRefreshed, refreshAccessToken } from '@/services/tokenService'
 import { useChatStore } from '@/stores/chat'
 import { useNotificationStore } from '@/stores/notification'
+
+// Đăng ký callback khi TokenService làm mới token thành công -> Cập nhật Pinia state
+onTokenRefreshed((newToken) => {
+  try {
+    const authStore = useAuthStore()
+    if (authStore && newToken) {
+      authStore.accessToken = newToken
+    }
+  } catch {
+    // Bỏ qua nếu Pinia chưa được mount trong lifecycle khởi tạo ban đầu
+  }
+})
 
 export const useAuthStore = defineStore('auth', {
   // ███████████████████████████████████████████████████████████████████████████
@@ -14,7 +27,7 @@ export const useAuthStore = defineStore('auth', {
   }),
 
   getters: {
-    isLoggedIn: (s) => !!s.accessToken,
+    isLoggedIn: (s) => !!s.accessToken || !!localStorage.getItem('refreshToken'),
   },
 
   // ███████████████████████████████████████████████████████████████████████████
@@ -35,6 +48,21 @@ export const useAuthStore = defineStore('auth', {
     },
 
     async initUser() {
+      // 1. Kiểm tra nếu accessToken bị thiếu hoặc đã/sắp hết hạn (dưới 60s) nhưng còn refreshToken
+      const hasRefreshToken = !!localStorage.getItem('refreshToken')
+      if (hasRefreshToken && (!this.accessToken || isTokenExpired(this.accessToken, 60))) {
+        try {
+          console.log('🔄 [AuthStore] Access token sắp/đã hết hạn, tiến hành làm mới token...')
+          const newToken = await refreshAccessToken()
+          if (newToken) {
+            this.accessToken = newToken
+          }
+        } catch (e) {
+          console.warn('[AuthStore] Không thể tự động làm mới token trong initUser:', e)
+        }
+      }
+
+      // 2. Tải thông tin người dùng nếu chưa có sẵn trong store
       if (this.accessToken && !this.user) {
         try {
           this.user = await authApi.getMe()
@@ -45,7 +73,28 @@ export const useAuthStore = defineStore('auth', {
           console.warn('Lỗi lấy thông tin cá nhân:', e)
         }
       }
+
+      // 3. Khởi tạo kết nối WebSocket STOMP toàn cục nếu chưa kết nối
+      if (this.accessToken && !wsService.connected) {
+        initGlobalWebSocket(this.accessToken)
+      }
       return this.user
+    },
+
+    /**
+     * Chủ động làm mới phiên làm việc hiện tại
+     */
+    async refreshSession() {
+      try {
+        const newToken = await refreshAccessToken()
+        if (newToken) {
+          this.accessToken = newToken
+        }
+        return newToken
+      } catch (e) {
+        console.error('[AuthStore] Lỗi refreshSession:', e)
+        throw e
+      }
     },
 
     async login(identifier, password) {
@@ -83,7 +132,7 @@ export const useAuthStore = defineStore('auth', {
     async logout() {
       try {
         await authApi.logout(localStorage.getItem('refreshToken'))
-      } catch {}
+      } catch { }
       wsService.disconnect()
       localStorage.clear()
       this.$reset()

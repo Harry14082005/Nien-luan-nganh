@@ -131,6 +131,14 @@ const props = defineProps({
       isSuggestingPoll: {
           type: Boolean,
           default: false
+      },
+      showReminderSuggestBtn: {
+          type: Boolean,
+          default: false
+      },
+      isSuggestingReminder: {
+          type: Boolean,
+          default: false
       }
 });
 
@@ -144,6 +152,7 @@ const emit = defineEmits([
     'preview-media',
     'preview-file',
     'suggestPoll',
+    'suggestReminder',
     'view-user-profile'
 ])
 
@@ -202,6 +211,11 @@ const handleCopyMessage = async () => {
 const handleSuggestPollClick = () => {
     showMenu.value = false;
     emit('suggestPoll', props.messageId);
+};
+
+const handleSuggestReminderClick = () => {
+    showMenu.value = false;
+    emit('suggestReminder', props.messageId);
 };
 
 // =============================================================================
@@ -1028,18 +1042,33 @@ onUnmounted(() => {
                                 </div>
                     </div>
 
-                    <!-- [4] Ngăn gợi ý AI Hành động (Tạo bình chọn / Nhắc nhở sau này) -->
-                    <div v-if="showPollSuggestBtn && !isRevoked" class="message-ai-action-box">
+                    <!-- [4] Ngăn gợi ý AI Hành động (Tạo bình chọn / Lịch hẹn) -->
+                    <div v-if="(props.showPollSuggestBtn || props.showReminderSuggestBtn) && !isRevoked" class="message-ai-action-box">
                         <div class="message-ai-action-divider"></div>
-                        <div
-                            class="message-ai-action-btn"
-                            :class="{ 'is-loading': isSuggestingPoll }"
-                            @click.stop="handleSuggestPollClick"
-                            :title="isSuggestingPoll ? 'Đang phân tích...' : 'Gợi ý tạo bình chọn bằng AI'"
-                        >
-                            <font-awesome-icon v-if="isSuggestingPoll" icon="spinner" spin class="ai-action-icon" />
-                            <font-awesome-icon v-else icon="chart-simple" class="ai-action-icon" />
-                            <span class="ai-action-text">{{ isSuggestingPoll ? 'Đang tạo bình chọn...' : 'Tạo bình chọn' }}</span>
+                        <div class="message-ai-actions-row">
+                            <div
+                                v-if="props.showPollSuggestBtn"
+                                class="message-ai-action-btn"
+                                :class="{ 'is-loading': props.isSuggestingPoll }"
+                                @click.stop="handleSuggestPollClick"
+                                :title="props.isSuggestingPoll ? 'Đang phân tích...' : 'Gợi ý tạo bình chọn bằng AI'"
+                            >
+                                <font-awesome-icon v-if="props.isSuggestingPoll" icon="spinner" spin class="ai-action-icon" />
+                                <font-awesome-icon v-else icon="chart-simple" class="ai-action-icon" />
+                                <span class="ai-action-text">{{ props.isSuggestingPoll ? 'Đang tạo bình chọn...' : 'Tạo bình chọn' }}</span>
+                            </div>
+
+                            <div
+                                v-if="props.showReminderSuggestBtn"
+                                class="message-ai-action-btn"
+                                :class="{ 'is-loading': props.isSuggestingReminder }"
+                                @click.stop="handleSuggestReminderClick"
+                                :title="props.isSuggestingReminder ? 'Đang phân tích...' : 'Gợi ý tạo lịch hẹn bằng AI'"
+                            >
+                                <font-awesome-icon v-if="props.isSuggestingReminder" icon="spinner" spin class="ai-action-icon" />
+                                <font-awesome-icon v-else icon="calendar-plus" class="ai-action-icon" />
+                                <span class="ai-action-text">{{ props.isSuggestingReminder ? 'Đang tạo lịch hẹn...' : 'Tạo lịch hẹn' }}</span>
+                            </div>
                         </div>
                     </div>
                 </div>
@@ -1179,6 +1208,10 @@ onUnmounted(() => {
                         <div v-if="messageType === 'TEXT' && !isRevoked" class="dropdown-opt" @click="handleSuggestPollClick">
                             <font-awesome-icon icon="chart-simple" class="opt-icon"/>
                             <span>Tạo bình chọn (AI)</span>
+                        </div>
+                        <div v-if="messageType === 'TEXT' && !isRevoked" class="dropdown-opt" @click="handleSuggestReminderClick">
+                            <font-awesome-icon icon="calendar-plus" class="opt-icon opt-icon--reminder"/>
+                            <span>Tạo lịch hẹn (AI)</span>
                         </div>
                         <div v-if="variant === 'SendTo' && messageType === 'TEXT'" class="dropdown-opt" @click="handleStartEdit">
                             <font-awesome-icon icon="pen" class="opt-icon"/>
@@ -1925,6 +1958,25 @@ onUnmounted(() => {
 .message-ai-action-btn.is-loading {
   opacity: 0.7;
   cursor: wait;
+}
+
+.message-ai-actions-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.message--SendTo .message-ai-actions-row {
+  justify-content: flex-end;
+}
+
+.message--SendTo .message-ai-actions-row .message-ai-action-btn {
+  margin-left: 0;
+}
+
+.opt-icon--reminder {
+  color: #2D74A8;
 }
 
 .ai-action-icon {

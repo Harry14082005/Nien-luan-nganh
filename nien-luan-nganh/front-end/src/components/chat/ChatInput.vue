@@ -555,6 +555,12 @@ const handleEsc = () => {
     </div>
 
     <div class="chatInput">
+      <!-- Banner thông báo thành viên chưa được duyệt -->
+      <div v-if="chatStore.iAmPendingInActiveRoom" class="pending-member-banner">
+        <font-awesome-icon icon="clock" class="pending-banner-icon" />
+        <span>Bạn chưa được duyệt vào nhóm này. Vui lòng chờ quản trị viên phê duyệt.</span>
+      </div>
+
       <!-- Thanh xem trước phản hồi tin nhắn (Reply Banner) -->
       <div v-if="chatStore.replyingMessage" class="reply-banner">
         <div class="reply-banner-left">
@@ -600,7 +606,7 @@ const handleEsc = () => {
         </div>
       </div>
 
-      <div class="input_area">
+      <div v-if="!chatStore.iAmPendingInActiveRoom" class="input_area">
       <font-awesome-icon 
           class="icon_input" 
           id="image" 
@@ -658,8 +664,7 @@ const handleEsc = () => {
           style="cursor: pointer;"
           @click="handleSend"
       />
-  </div>
-    </div>
+  </div>    </div>
 
     <input 
         id="hiddenImageInput"
@@ -686,6 +691,26 @@ const handleEsc = () => {
 .chatInput-wrapper {
   position: relative;
   width: 100%;
+}
+
+/* ── Banner thành viên chưa được duyệt ── */
+.pending-member-banner {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 20px;
+  background: linear-gradient(135deg, #fef3c7 0%, #fde68a 100%);
+  border-top: 1px solid #fbbf24;
+  color: #92400e;
+  font-size: 13.5px;
+  font-weight: 600;
+  font-family: 'Quicksand', sans-serif;
+}
+
+.pending-banner-icon {
+  font-size: 15px;
+  color: #d97706;
+  flex-shrink: 0;
 }
 
 .emoji-picker-container {

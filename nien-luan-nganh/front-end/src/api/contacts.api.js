@@ -68,7 +68,7 @@ function isOnline(lastSeenAt) {
   return Date.now() - t < ONLINE_THRESHOLD_MS
 }
 
-function formatLastSeen(lastSeenAt) {
+export function formatLastSeen(lastSeenAt) {
   if (!lastSeenAt) return 'Ngoại tuyến'
   const t = new Date(lastSeenAt).getTime()
   if (Number.isNaN(t)) return 'Ngoại tuyến'

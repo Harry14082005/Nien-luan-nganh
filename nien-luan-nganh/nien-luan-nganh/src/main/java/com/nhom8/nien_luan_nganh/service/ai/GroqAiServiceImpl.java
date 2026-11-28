@@ -35,7 +35,7 @@ public class GroqAiServiceImpl implements AiService {
     @Value("${ai.groq.url:https://api.groq.com/openai/v1/chat/completions}")
     private String apiUrl;
 
-    @Value("${ai.groq.max-tokens:1000}")
+    @Value("${ai.groq.max-tokens:3000}")
     private int maxTokens;
 
     // Sinh văn bản (cho dịch)
@@ -97,51 +97,53 @@ public class GroqAiServiceImpl implements AiService {
         if (jsonMode) {
             requestBody.put("response_format", Map.of("type", "json_object"));
         }
-        try {
-            log.info("========== [GROQ AI REQUEST] ==========");
-            log.info("Model: {}, Temperature: {}, JSON mode: {}", model, temperature, jsonMode);
-            log.debug("Prompt:\n{}", prompt);
+        int maxAttempts = 2;
+        Exception lastException = null;
 
-            // gửi http post
-            String responseBody = aiRestClient.post()
-                    .uri(apiUrl)
-                    .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
-                    .contentType(MediaType.APPLICATION_JSON)
-                    .body(requestBody) // biến cái Map<String, Object> thành Json
-                    .retrieve()
-                    .body(String.class);
+        for (int attempt = 1; attempt <= maxAttempts; attempt++) {
+            try {
+                log.info("========== [GROQ AI REQUEST] (Lần thử {}) ==========", attempt);
+                log.info("Model: {}, Temperature: {}, JSON mode: {}", model, temperature, jsonMode);
+                log.debug("Prompt:\n{}", prompt);
 
-            log.info("========== [GROQ AI RESPONSE RAW] ==========\n{}", responseBody);
+                // gửi http post
+                String responseBody = aiRestClient.post()
+                        .uri(apiUrl)
+                        .header(HttpHeaders.AUTHORIZATION, "Bearer " + apiKey)
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .body(requestBody) // biến cái Map<String, Object> thành Json
+                        .retrieve()
+                        .body(String.class);
 
-            // Bóc tách text từ response OpenAI: choices[0].message.content
-            /*
-             * {
-             * "id": "chatcmpl-12345",
-             * "choices": [
-             * {
-             * "index": 0,
-             * "message": {
-             * "role": "assistant",
-             * "content": "Hello"
-             * },
-             * "finish_reason": "stop"
-             * }
-             * ],
-             * "usage": { "total_tokens": 15 }
-             * }
-             */
-            JsonNode root = objectMapper.readTree(responseBody);
-            JsonNode choices = root.path("choices");
-            if (choices.isArray() && !choices.isEmpty()) {
-                String content = choices.get(0).path("message").path("content").asText();
-                return content != null ? content.trim() : "";
+                log.info("========== [GROQ AI RESPONSE RAW] (Lần thử {}) ==========\n{}", attempt, responseBody);
+
+                // Bóc tách text từ response OpenAI: choices[0].message.content
+                /* JSON format */
+                JsonNode root = objectMapper.readTree(responseBody);
+                JsonNode choices = root.path("choices");
+                if (choices.isArray() && !choices.isEmpty()) {
+                    String content = choices.get(0).path("message").path("content").asText();
+                    return content != null ? content.trim() : "";
+                }
+                log.warn("Groq không trả về choices hợp lệ: {}", responseBody);
+                return "";
+            } catch (Exception e) {
+                lastException = e;
+                log.warn("Lỗi khi gọi Groq AI (lần thử {}/{}): {}", attempt, maxAttempts, e.getMessage());
+                if (attempt < maxAttempts) {
+                    try {
+                        Thread.sleep(600); // Tạm dừng ngắn 600ms trước khi thử lại lần 2
+                    } catch (InterruptedException ignored) {
+                        Thread.currentThread().interrupt();
+                    }
+                }
             }
-            log.warn("Groq không trả về choices hợp lệ: {}", responseBody);
-            return "";
-        } catch (Exception e) {
-            e.printStackTrace();
-            log.error("Lỗi khi gọi Groq AI: {}", e.getMessage(), e);
-            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
         }
+
+        if (lastException != null) {
+            lastException.printStackTrace();
+            log.error("Tất cả {} lần gọi Groq AI đều thất bại: {}", maxAttempts, lastException.getMessage(), lastException);
+        }
+        throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
     }
 }

@@ -72,6 +72,7 @@ function saveRoomOverrides(overrides) {
 function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existingRooms = []) {
   const merged = backendRooms.map((r) => {
     const rId = String(r.roomId)
+    const ov = overrides?.[rId]
     const existing = existingRooms.find((old) => String(old.roomId) === rId)
     const isOnline = r.isOnline !== undefined && r.isOnline !== null ? r.isOnline : (existing?.isOnline || false)
     const lastSeenAt = r.lastSeenAt || existing?.lastSeenAt || null
@@ -103,7 +104,6 @@ function applyRoomOverridesAndSort(backendRooms, overrides, activeRoomId, existi
       }
     }
 
-    const ov = overrides?.[rId]
     const effectiveRequireApproval =
       ov && ov.requireApproval !== undefined
         ? Boolean(ov.requireApproval)
@@ -427,6 +427,11 @@ export const useChatStore = defineStore('chat', {
     // --- [6] THÀNH VIÊN & ĐÃ GỬI / ĐÃ NHẬN / ĐÃ XEM (MEMBERS & RECEIPTS) ---
     roomMembersByRoom: {}, // Danh sách thành viên theo từng phòng (kèm lastDeliveredMessageId & lastReadMessageId)
     pendingApprovalVersion: 0, // Phiên bản danh sách chờ duyệt phục vụ realtime sync
+
+    // --- [7] TRẠNG THÁI HIỆN DIỆN (PRESENCE) ---
+    // Map userId (lowercase) -> { isOnline: bool, lastSeenAt: string|null }
+    // Dùng chung cho ContactsView và bất kỳ component nào cần realtime presence
+    presenceMap: {}, // { [userId: string]: { isOnline: boolean, lastSeenAt: string | null } }
   }),
 
   // ===========================================================================
@@ -577,6 +582,22 @@ export const useChatStore = defineStore('chat', {
       return state.roomMembersByRoom[String(state.activeRoomId)] || []
     },
 
+    // Kiểm tra xem người dùng hiện tại đang ở trạng thái PENDING trong phòng đang mở
+    // (tức là chưa được duyệt vào nhóm requireApproval)
+    iAmPendingInActiveRoom() {
+      const authStore = useAuthStore()
+      const myId = authStore.user?.userId
+      if (!myId || !this.activeRoomId) return false
+      // Chỉ áp dụng với nhóm có requireApproval
+      if (!this.activeRoom?.requireApproval) return false
+      const rKey = String(this.activeRoomId)
+      const activeMembers = this.roomMembersByRoom[rKey] || []
+      // Nếu danh sách members chưa load, không block (tránh false positive)
+      if (activeMembers.length === 0) return false
+      const iAmActive = activeMembers.some((m) => String(m.userId) === String(myId))
+      return !iAmActive
+    },
+
     // Kiểm tra quyền Quản trị viên (ADMIN) hoặc Người tạo nhóm (createdBy) của người dùng hiện tại trong phòng đang mở
     canManageActiveRoom() {
       const authStore = useAuthStore()
@@ -617,6 +638,7 @@ export const useChatStore = defineStore('chat', {
       this.pendingApprovalVersion = 0
       this.typingMap = {}
       this.demoMessagesMap = {}
+      this.presenceMap = {}
       this.searchQuery = ''
       this.currentFilter = 'SelectAll'
       this.nextCursor = null
@@ -811,17 +833,43 @@ export const useChatStore = defineStore('chat', {
     updatePresence(userId, isOnline, lastSeenAt) {
       if (!userId) return
       const targetId = String(userId).toLowerCase()
+      const isOnlineVal = Boolean(isOnline)
+
+      // Cập nhật presenceMap dùng chung (ContactsView, v.v.)
+      this.presenceMap = {
+        ...this.presenceMap,
+        [targetId]: {
+          isOnline: isOnlineVal,
+          lastSeenAt: isOnlineVal ? null : (lastSeenAt || null),
+        },
+      }
 
       this.rooms = this.rooms.map((room) => {
         if (room.roomType === 'DIRECT' && room.peerId && String(room.peerId).toLowerCase() === targetId) {
           return {
             ...room,
-            isOnline: !!isOnline,
-            lastSeenAt: isOnline ? null : (lastSeenAt || room.lastSeenAt || new Date().toISOString()),
+            isOnline: isOnlineVal,
+            lastSeenAt: isOnlineVal ? null : (lastSeenAt || room.lastSeenAt || new Date().toISOString()),
           }
         }
         return room
       })
+    },
+
+    // 1.8.1. Cập nhật hàng loạt presence từ API batch (/users/presence/batch)
+    setBatchPresence(presenceList) {
+      if (!Array.isArray(presenceList) || presenceList.length === 0) return
+      const nextMap = { ...this.presenceMap }
+      presenceList.forEach((p) => {
+        if (!p?.userId) return
+        const key = String(p.userId).toLowerCase()
+        const isOnline = Boolean(p.isOnline ?? p.online)
+        nextMap[key] = {
+          isOnline,
+          lastSeenAt: isOnline ? null : (p.lastSeenAt || null),
+        }
+      })
+      this.presenceMap = nextMap
     },
 
     // 1.9. Cập nhật Avatar người dùng thời gian thực khi có sự kiện USER_AVATAR_UPDATED hoặc upload mới
@@ -2496,8 +2544,7 @@ export const useChatStore = defineStore('chat', {
       const targetRoomId = roomId || this.activeRoomId
       if (!targetRoomId || !messageId) return null
       try {
-        const res = await reminderApi.suggestReminderWithAi(targetRoomId, messageId)
-        return res
+        return await this.suggestAiContent(targetRoomId, 'REMINDER', messageId)
       } catch (err) {
         console.error('Lỗi gọi AI trích xuất lịch hẹn:', err)
         throw err

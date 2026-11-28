@@ -1,5 +1,6 @@
 package com.nhom8.nien_luan_nganh.dto.request;
 
+import com.nhom8.nien_luan_nganh.enums.SuggestionType;
 import jakarta.validation.constraints.NotNull;
 import lombok.Getter;
 import lombok.NoArgsConstructor;
@@ -11,11 +12,6 @@ import java.util.UUID;
 @Setter
 @NoArgsConstructor
 public class AiSuggestRequest {
-
-    public enum SuggestionType {
-        POLL,
-        REMINDER
-    }
 
     @NotNull
     private SuggestionType type;

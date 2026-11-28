@@ -8,6 +8,7 @@ import { useRouter, useRoute } from 'vue-router'
 import {
   getFriends,
   toContact,
+  formatLastSeen,
   getFriendshipStatus,
   sendFriendRequest,
   cancelFriendRequest,
@@ -16,9 +17,13 @@ import {
 } from '@/api/contacts.api'
 import { getMe } from '@/api/auth.api'
 import { getUserById } from '@/api/user.api'
+import { http } from '@/api/http'
 import { useChatStore } from '@/stores/chat'
+import { useAuthStore } from '@/stores/auth'
+import { initGlobalWebSocket, wsService } from '@/services/websocket'
 
 const chatStore = useChatStore()
+const authStore = useAuthStore()
 const startingChat = ref(false) // chặn bấm liên tục tạo phòng 2 lần
 const router = useRouter()
 const route = useRoute()
@@ -53,6 +58,56 @@ const myInitials = computed(() => {
   return (w.length === 1 ? w[0].slice(0, 2) : w[0][0] + w[w.length - 1][0]).toUpperCase()
 })
 
+// ─── Helper: Hợp nhất presenceMap của chatStore vào mảng contacts ───
+const contactsWithPresence = computed(() => {
+  return contacts.value.map((c) => {
+    const presenceKey = String(c.id).toLowerCase()
+    const p = chatStore.presenceMap[presenceKey]
+    const isOnline = p ? p.isOnline : c.online
+    const lastSeenAt = p ? p.lastSeenAt : c.lastSeenAt
+    const statusText = isOnline ? 'Đang hoạt động' : formatLastSeen(lastSeenAt)
+    return {
+      ...c,
+      online: isOnline,
+      statusText,
+      subtitle: statusText,
+    }
+  })
+})
+
+// selectedContact cũng cần phản ánh presence realtime
+const selectedContactWithPresence = computed(() => {
+  const base = standaloneContact.value && standaloneContact.value.id === selectedContactId.value
+    ? standaloneContact.value
+    : contacts.value.find((c) => c.id === selectedContactId.value) || contacts.value[0]
+  if (!base) return null
+  const presenceKey = String(base.id).toLowerCase()
+  const p = chatStore.presenceMap[presenceKey]
+  const isOnline = p ? p.isOnline : base.online
+  const lastSeenAt = p ? p.lastSeenAt : base.lastSeenAt
+  const statusText = isOnline ? 'Đang hoạt động' : formatLastSeen(lastSeenAt)
+  return {
+    ...base,
+    online: isOnline,
+    statusText,
+    subtitle: statusText,
+  }
+})
+
+// ─── Gọi batch API để lấy trạng thái presence lần đầu cho toàn bộ bạn bè ───
+async function loadPresenceBatch(friendList) {
+  if (!friendList || friendList.length === 0) return
+  const userIds = friendList.map((c) => c.id).filter(Boolean)
+  if (userIds.length === 0) return
+  try {
+    const res = await http.post('/users/presence/batch', { userIds })
+    const list = res.data?.data || res.data || []
+    chatStore.setBatchPresence(list)
+  } catch (err) {
+    console.warn('[ContactsView] Không lấy được batch presence:', err)
+  }
+}
+
 // Tải danh bạ (bạn bè đã ACCEPTED) + thông tin cá nhân
 async function loadData() {
   loading.value = true
@@ -63,6 +118,9 @@ async function loadData() {
     const list = Array.isArray(res) ? res : res?.content || []
     contacts.value = list.map(toContact)
     me.value = profile
+
+    // Lấy presence ban đầu cho tất cả bạn bè
+    await loadPresenceBatch(contacts.value)
 
     const queryUserId = route.query.userId
     if (queryUserId) {
@@ -112,7 +170,12 @@ async function loadData() {
   }
 }
 
-onMounted(loadData)
+onMounted(async () => {
+  if (authStore.accessToken && !wsService.connected) {
+    initGlobalWebSocket(authStore.accessToken)
+  }
+  await loadData()
+})
 
 function onSelectContact(contact) {
   standaloneContact.value = null
@@ -221,7 +284,7 @@ async function handleMessageContact(contact) {
     <!-- Cột 2: Danh sách liên hệ -->
     <div class="ContactListSidebar">
       <ContactList
-        :contacts="contacts"
+        :contacts="contactsWithPresence"
         :selected-id="selectedContactId"
         @select="onSelectContact"
         @refresh="loadData"
@@ -246,8 +309,8 @@ async function handleMessageContact(contact) {
         <!-- Contact Profile Card -->
         <div class="card-display-area">
           <ContactProfileCard
-            v-if="selectedContact"
-            :contact="selectedContact"
+            v-if="selectedContactWithPresence"
+            :contact="selectedContactWithPresence"
             @message="handleMessageContact"
             @add-friend="handleAddFriend"
             @cancel-friend-request="handleCancelFriendRequest"
