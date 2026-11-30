@@ -2002,9 +2002,13 @@ const handleNavigateFromQuery = async (query) => {
     setTimeout(() => {
       handleScrollToMessage(msgId)
     }, 350)
+    // Xóa query params sau khi đã điều hướng để không kẹt lại khi chuyển sang phòng chat khác
+    router.replace({ path: route.path, query: {} })
     return true
   }
 
+  // Xóa query params nếu chỉ truyền roomId
+  router.replace({ path: route.path, query: {} })
   return false
 }
 

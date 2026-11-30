@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { ref, computed } from 'vue'
 import { useChatStore } from '@/stores/chat'
 import { resolveFileUrl } from '@/api/storage.api'
@@ -469,8 +469,9 @@ async function handleCancel() {
 <style scoped>
 
 .rem-card {
-  width: 335px;
+  width: min(335px, calc(100vw - 88px));
   max-width: 100%;
+  box-sizing: border-box;
   background: #ffffff;
   border: 1px solid #dbeafe;
   border-radius: 16px;
@@ -770,7 +771,21 @@ async function handleCancel() {
   align-items: center;
   justify-content: center;
   gap: 5px;
+  white-space: nowrap;
   transition: all 0.15s;
+}
+
+@media (max-width: 767px) {
+  .rem-card-footer {
+    padding: 8px 10px;
+    gap: 5px;
+  }
+
+  .rem-rsvp-btn {
+    padding: 6px 6px;
+    font-size: 11px;
+    gap: 4px;
+  }
 }
 
 .rem-rsvp-btn.btn-accept:hover {
