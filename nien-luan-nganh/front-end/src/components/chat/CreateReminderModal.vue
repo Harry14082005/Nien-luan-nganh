@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { ref, computed, watch, nextTick } from 'vue'
 import { useChatStore } from '@/stores/chat'
 import { resolveFileUrl } from '@/api/storage.api'
@@ -581,15 +581,9 @@ async function handleSubmit() {
               <span>{{ errorMessage }}</span>
             </div>
 
-            <!-- Huy hiệu thông báo gợi ý bởi AI -->
-            <div v-if="isAiPrefilled" class="rem-ai-banner">
-              <div class="rem-ai-badge-chip">
-                <span class="ai-sparkle">✨</span>
-                <span>AI Trợ lý</span>
-              </div>
-              <div class="rem-ai-banner-desc">
-                Thông tin lịch hẹn đã được AI trích xuất tự động từ tin nhắn. Bạn có thể kiểm tra và tùy chỉnh lại trước khi tạo.
-              </div>
+            <!-- Huy hiệu thông báo gợi ý bởi AI (đồng bộ với CreatePollModal) -->
+            <div v-if="isAiPrefilled" class="rem-ai-badge">
+              ✨ Gợi ý bởi AI từ nội dung thảo luận
             </div>
 
             <!-- Hàng trên: Tờ lịch xem trước + Nhập tiêu đề & ghi chú -->
@@ -1102,30 +1096,18 @@ async function handleSubmit() {
   animation: remPop 0.2s ease-out;
 }
 
-.rem-ai-badge-chip {
+.rem-ai-badge {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  background: #2D74A8;
-  color: #ffffff;
-  padding: 3px 8px;
-  border-radius: 999px;
-  font-size: 11px;
-  font-weight: 700;
-  letter-spacing: 0.2px;
-  flex-shrink: 0;
-  box-shadow: 0 2px 5px rgba(45, 116, 168, 0.25);
-}
-
-.rem-ai-badge-chip .ai-sparkle {
+  gap: 6px;
+  background: linear-gradient(135deg, #eff6ff 0%, #e0e7ff 100%);
+  color: #3b82f6;
+  border: 1px solid #bfdbfe;
   font-size: 12px;
-}
-
-.rem-ai-banner-desc {
-  font-size: 12px;
-  color: #1e5277;
-  font-weight: 500;
-  line-height: 1.4;
+  font-weight: 600;
+  padding: 6px 12px;
+  border-radius: 20px;
+  margin-bottom: 12px;
 }
 
 .rem-top-section {

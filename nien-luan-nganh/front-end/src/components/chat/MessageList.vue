@@ -1348,7 +1348,7 @@ onUnmounted(() => {
                             <font-awesome-icon icon="language" class="opt-icon"/>
                             <span>Dịch tin nhắn</span>
                         </div>
-                        <div v-if="messageType === 'TEXT' && !isRevoked" class="dropdown-opt" @click="handleSuggestPollClick">
+                        <div v-if="messageType === 'TEXT' && !isRevoked && chatStore.activeRoom?.roomType === 'GROUP'" class="dropdown-opt" @click="handleSuggestPollClick">
                             <font-awesome-icon icon="chart-simple" class="opt-icon"/>
                             <span>Tạo bình chọn (AI)</span>
                         </div>
@@ -1467,7 +1467,7 @@ onUnmounted(() => {
           <span>Chỉnh sửa</span>
         </button>
         <button
-          v-if="messageType === 'TEXT' && !isRevoked"
+          v-if="messageType === 'TEXT' && !isRevoked && chatStore.activeRoom?.roomType === 'GROUP'"
           type="button"
           class="mobile-ctx-item"
           @click="handleSuggestPollClick(); closeMobileContextMenu()"
