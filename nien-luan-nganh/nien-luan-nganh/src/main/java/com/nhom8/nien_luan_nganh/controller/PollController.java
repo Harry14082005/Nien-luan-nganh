@@ -12,12 +12,11 @@ import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 import org.springframework.security.core.Authentication;
 
-
 import java.util.List;
 import java.util.UUID;
 
-@RestController
-@RequestMapping({"/api/v1/room/{roomId}/polls", "/api/v1/room/{roomId}/poll"})
+// @RestController
+@RequestMapping({ "/api/v1/room/{roomId}/polls", "/api/v1/room/{roomId}/poll" })
 @RequiredArgsConstructor
 public class PollController {
     private final PollService pollService;
@@ -27,19 +26,23 @@ public class PollController {
             Authentication auth, @PathVariable UUID roomId,
             @Valid @RequestBody CreatePollRequest request) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.createPoll(roomId, request, currentUserId), "Tạo bình chọn thành công"));
+        return ResponseEntity.ok(ApiResponse.success(pollService.createPoll(roomId, request, currentUserId),
+                "Tạo bình chọn thành công"));
     }
 
     @GetMapping
     public ResponseEntity<ApiResponse<List<PollResponse>>> getPolls(Authentication auth, @PathVariable UUID roomId) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.getPolls(roomId, currentUserId), "Lấy danh sách bình chọn thành công"));
+        return ResponseEntity.ok(
+                ApiResponse.success(pollService.getPolls(roomId, currentUserId), "Lấy danh sách bình chọn thành công"));
     }
 
     @GetMapping("/{pollId}")
-    public ResponseEntity<ApiResponse<PollResponse>> getPoll(Authentication auth, @PathVariable UUID roomId, @PathVariable UUID pollId) {
+    public ResponseEntity<ApiResponse<PollResponse>> getPoll(Authentication auth, @PathVariable UUID roomId,
+            @PathVariable UUID pollId) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.getPoll(roomId, pollId, currentUserId), "Lấy bình chọn thành công"));
+        return ResponseEntity.ok(
+                ApiResponse.success(pollService.getPoll(roomId, pollId, currentUserId), "Lấy bình chọn thành công"));
     }
 
     @PostMapping("/{pollId}/options")
@@ -47,7 +50,8 @@ public class PollController {
             Authentication auth, @PathVariable UUID roomId, @PathVariable UUID pollId,
             @Valid @RequestBody AddPollOptionRequest request) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.addOption(roomId, pollId, request, currentUserId), "Thêm lựa chọn thành công"));
+        return ResponseEntity.ok(ApiResponse.success(pollService.addOption(roomId, pollId, request, currentUserId),
+                "Thêm lựa chọn thành công"));
     }
 
     @PutMapping("/{pollId}/vote")
@@ -57,12 +61,15 @@ public class PollController {
             @PathVariable UUID pollId,
             @Valid @RequestBody VotePollRequest request) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.vote(roomId, pollId, request, currentUserId), "Bình chọn thành công"));
+        return ResponseEntity.ok(
+                ApiResponse.success(pollService.vote(roomId, pollId, request, currentUserId), "Bình chọn thành công"));
     }
 
     @PutMapping("/{pollId}/close")
-    public ResponseEntity<ApiResponse<PollResponse>> closePoll(Authentication auth, @PathVariable UUID roomId, @PathVariable UUID pollId) {
+    public ResponseEntity<ApiResponse<PollResponse>> closePoll(Authentication auth, @PathVariable UUID roomId,
+            @PathVariable UUID pollId) {
         UUID currentUserId = UUID.fromString(auth.getName());
-        return ResponseEntity.ok(ApiResponse.success(pollService.closePoll(roomId, pollId, currentUserId), "Đã kết thúc bình chọn"));
+        return ResponseEntity
+                .ok(ApiResponse.success(pollService.closePoll(roomId, pollId, currentUserId), "Đã kết thúc bình chọn"));
     }
 }

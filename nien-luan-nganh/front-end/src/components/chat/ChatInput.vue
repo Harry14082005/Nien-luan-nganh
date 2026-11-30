@@ -329,9 +329,7 @@ const handleSend = async () => {
           title="Tạo lịch hẹn / nhắc nhở"
           @click="emit('openCreateReminder')" 
       />
-      
-      <font-awesome-icon class="icon_input" id="faceLaugh" icon="face-laugh-squint" title="Chọn biểu cảm" />
-      
+            
       <textarea 
           ref="textareaRef"
           v-model="text" 

@@ -49,7 +49,7 @@ function navigateTo(page, targetPath) {
     <font-awesome-icon
       class="logo"
       icon="comment"
-      title="bluespace"
+      title="feam"
       @click="navigateTo('message', '/chat')"
     />
 

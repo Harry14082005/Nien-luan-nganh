@@ -135,7 +135,7 @@ async function handleLogout() {
     <div class="settings-sidebar">
       <!-- App Header -->
       <section class="nameApp">
-        <div class="logo-title">bluespace.</div>
+        <div class="logo-title">feam.</div>
         <font-awesome-icon icon="bars" class="menu-icon" />
       </section>
 

@@ -88,7 +88,7 @@ const filteredContacts = computed(() => {
   <div class="contact-list-sidebar">
     <!-- App Header -->
     <section class="nameApp">
-      <div class="logo-title">bluespace.</div>
+      <div class="logo-title">feam.</div>
       <div
         class="icon-badge-wrapper"
         title="Lời mời kết bạn"

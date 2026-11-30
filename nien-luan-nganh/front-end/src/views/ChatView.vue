@@ -1448,7 +1448,6 @@ watch(
           @toggle-notification="handleMuteNotification"
           @add-member="showAddMemberModal = true"
           @create-reminder="handleOpenCreateReminder"
-          @jump-to-message="handleScrollToMessage"
           @members-updated="refreshRoomMembers"
           @preview-media="handleOpenMediaPreview"
         />

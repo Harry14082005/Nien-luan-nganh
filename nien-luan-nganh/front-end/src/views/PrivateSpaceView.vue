@@ -132,7 +132,7 @@ onMounted(async () => {
     <div class="private-space-sidebar">
       <!-- App Header -->
       <section class="nameApp">
-        <div class="logo-title">bluespace.</div>
+        <div class="logo-title">feam.</div>
         <font-awesome-icon icon="bars" class="menu-icon" />
       </section>
 
@@ -208,12 +208,6 @@ onMounted(async () => {
       <!-- Topbar -->
       <div class="topbar">
         <div class="topbar-actions">
-          <button class="icon-btn" title="Tìm kiếm">
-            <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <circle cx="11" cy="11" r="8" />
-              <line x1="21" y1="21" x2="16.65" y2="16.65" />
-            </svg>
-          </button>
 
           <button class="icon-btn" title="Thông báo">
             <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -222,7 +216,6 @@ onMounted(async () => {
             </svg>
           </button>
 
-          <div class="user-badge" title="Tài khoản">HN</div>
         </div>
       </div>
 

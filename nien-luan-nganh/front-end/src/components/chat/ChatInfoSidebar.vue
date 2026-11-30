@@ -339,7 +339,7 @@
                     v-for="rem in upcomingRemindersList.slice(0, 3)"
                     :key="rem.reminderId"
                     class="rem-preview-card"
-                    @click="rem.messageId ? $emit('jump-to-message', rem.messageId) : openRemindersView('UPCOMING')"
+                    @click="openRemindersView('UPCOMING')"
                   >
                     <div class="rem-mini-leaf" :class="{ 'is-personal': rem.reminderType === 'PERSONAL' }">
                       <div class="rem-mini-month">{{ getCalendarLeaf(rem.startAt).month }}</div>
@@ -605,14 +605,6 @@
                     }}
                   </span>
 
-                  <button
-                    v-if="rem.messageId"
-                    type="button"
-                    class="rem-jump-link"
-                    @click="$emit('jump-to-message', rem.messageId)"
-                  >
-                    Xem tin nhắn
-                  </button>
                 </div>
 
                 <h4 class="rem-subview-title">{{ rem.title }}</h4>
