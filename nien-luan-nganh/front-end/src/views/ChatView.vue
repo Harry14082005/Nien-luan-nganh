@@ -112,7 +112,7 @@ const isMobileChatOpen = ref(false)
 watch(
   () => chatStore.activeRoomId,
   (roomId) => {
-    if (isMobile.value && roomId) {
+    if (isMobile.value && roomId && (route.params.roomId || route.query?.roomId)) {
       isMobileChatOpen.value = true
     }
   },
@@ -557,6 +557,8 @@ const getResolvedAiIntentForMessage = (msg) => {
   messageAiIntentCache.set(msgId, resolved)
   return resolved
 }
+
+const messagePollScores = new Map()
 
 // Kiểm tra xem tin nhắn có nên hiển thị nút Tạo poll (tại hàng thời gian) hay không
 const shouldShowPollButtonForMessage = (msg) => {
@@ -2002,13 +2004,13 @@ const handleNavigateFromQuery = async (query) => {
     setTimeout(() => {
       handleScrollToMessage(msgId)
     }, 350)
-    // Xóa query params sau khi đã điều hướng để không kẹt lại khi chuyển sang phòng chat khác
-    router.replace({ path: route.path, query: {} })
+    // Giữ đúng đường dẫn /chat/:roomId và chỉ xóa query params sau khi đã điều hướng
+    router.replace({ path: `/chat/${targetRoomId}`, query: {} })
     return true
   }
 
-  // Xóa query params nếu chỉ truyền roomId
-  router.replace({ path: route.path, query: {} })
+  // Giữ đúng đường dẫn /chat/:roomId và xóa query params
+  router.replace({ path: `/chat/${targetRoomId}`, query: {} })
   return false
 }
 
@@ -2409,33 +2411,6 @@ watch(
           >
             <font-awesome-icon icon="chevron-down" />
           </button>
-        </transition>
-
-        <!-- Popup Thông báo "Đã nhắc tới bạn" khi có tin nhắn chưa đọc nhắc tới mình -->
-        <transition name="mention-popup-slide">
-          <div
-            v-if="unreadMentionMessage"
-            class="mention-jump-pill"
-            @click="handleJumpToMention"
-            title="Nhảy tới tin nhắn được nhắc tới gần nhất"
-          >
-            <span class="mention-pill-icon">@</span>
-            <div class="mention-pill-text-wrap">
-              <span class="mention-pill-title">Đã nhắc tới bạn</span>
-              <span v-if="unreadMentionMessage.sender?.username" class="mention-pill-sender">
-                {{ unreadMentionMessage.sender?.username }}
-              </span>
-            </div>
-            <font-awesome-icon icon="arrow-down" class="mention-pill-arrow" />
-            <button
-              type="button"
-              class="mention-pill-close"
-              title="Đóng thông báo"
-              @click.stop="dismissMentionAlert"
-            >
-              <font-awesome-icon icon="x" />
-            </button>
-          </div>
         </transition>
 
         <ChatInput

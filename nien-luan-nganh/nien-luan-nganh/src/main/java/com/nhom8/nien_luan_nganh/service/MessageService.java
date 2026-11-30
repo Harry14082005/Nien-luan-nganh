@@ -105,7 +105,7 @@ public class MessageService {
     public MessageResponse sendMessage(UUID currentUserId, UUID roomId, SendMessageRequest request) {
         // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
         // dùng)
-        rateLimiterService.checkChatRateLimit(currentUserId);
+        rateLimiterService.checkChatRateLimit(currentUserId, roomId);
 
         MessageContext context = getMessageContext(currentUserId, roomId);
 
@@ -275,7 +275,7 @@ public class MessageService {
             UUID repliedMessageId) {
         // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
         // dùng)
-        rateLimiterService.checkChatRateLimit(currentUserId);
+        rateLimiterService.checkChatRateLimit(currentUserId, roomId);
 
         return sendAttachment(
                 currentUserId,
@@ -293,7 +293,7 @@ public class MessageService {
             UUID repliedMessageId) {
         // V1: Kiểm tra giới hạn tần suất gửi tin nhắn (mặc định 20 tin / phút / người
         // dùng)
-        rateLimiterService.checkChatRateLimit(currentUserId);
+        rateLimiterService.checkChatRateLimit(currentUserId, roomId);
 
         return sendAttachment(
                 currentUserId,

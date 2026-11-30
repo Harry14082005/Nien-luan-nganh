@@ -2,7 +2,7 @@ import axios from "axios";
 import { refreshAccessToken } from "@/services/tokenService";
 
 // Cau noi goi REST
-export const http = axios.create({ baseURL: import.meta.env.VITE_API_URL });
+export const http = axios.create({ baseURL: import.meta.env.VITE_API_URL || "/api/v1" });
 
 http.interceptors.request.use((cfg) => {
   const token = localStorage.getItem("accessToken");
@@ -31,7 +31,7 @@ http.interceptors.response.use(
         try {
           localStorage.clear();
           sessionStorage.clear();
-        } catch {}
+        } catch { }
         alert(response.data?.message || "Tài khoản của bạn đã bị khóa bởi quản trị viên.");
         location.href = "/login";
       }

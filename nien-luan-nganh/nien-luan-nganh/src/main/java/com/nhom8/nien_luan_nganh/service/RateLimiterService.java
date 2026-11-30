@@ -35,6 +35,14 @@ public class RateLimiterService {
      * Kiểm tra giới hạn tần suất gửi tin nhắn chat thông thường (mặc định 20 tin /
      * phút / user).
      */
+    /**
+     * Kiểm tra giới hạn tần suất gửi tin nhắn chat thông thường theo từng phòng (mặc định 20 tin / phút / user / phòng).
+     */
+    public void checkChatRateLimit(UUID userId, UUID roomId) {
+        String key = roomId != null ? "CHAT:" + userId + ":" + roomId : "CHAT:" + userId;
+        checkLimit(key, chatMaxPerWindow);
+    }
+
     public void checkChatRateLimit(UUID userId) {
         checkLimit("CHAT:" + userId, chatMaxPerWindow);
     }
