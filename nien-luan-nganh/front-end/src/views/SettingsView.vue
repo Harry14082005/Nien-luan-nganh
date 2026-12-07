@@ -757,12 +757,13 @@ async function handleLogout() {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-top: 4px;
+  min-height: 36px;
 }
 
 .page-title {
   font-size: 26px;
   font-weight: 700;
+  line-height: 1.25;
   color: #1e293b;
   margin: 0;
 }

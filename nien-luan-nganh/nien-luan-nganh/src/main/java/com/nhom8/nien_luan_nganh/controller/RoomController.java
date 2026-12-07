@@ -203,4 +203,17 @@ public class RoomController {
         String imageUrl = roomService.uploadRoomThemeImage(roomId, currentUserId, file);
         return ResponseEntity.ok(ApiResponse.success(imageUrl, "Tải ảnh nền chủ đề thành công"));
     }
+
+    /**
+     * API: Giải tán phòng chat nhóm (xóa cứng toàn bộ dữ liệu phòng)
+     * DELETE /api/v1/rooms/{roomId}
+     */
+    @DeleteMapping("/{roomId}")
+    public ResponseEntity<ApiResponse<Void>> deleteGroupRoom(
+            Authentication authentication,
+            @PathVariable UUID roomId) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        roomService.deleteGroupRoom(roomId, currentUserId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Giải tán nhóm thành công"));
+    }
 }

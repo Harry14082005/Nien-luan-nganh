@@ -1,14 +1,16 @@
-﻿<script setup>
+<script setup>
 /**
  * [RESPONSIVE] Component AuthView hợp nhất Đăng nhập & Đăng ký thành 1 form 2 trạng thái
  * - Giữ nguyên kích thước ngang (.auth-card) và logo feam. cố định góc trên bên trái (Tablet & Mobile)
  * - Trượt mượt thanh chọn tab (.tab-slider) + hiệu ứng morph (opacity + blur + height transition) giữa 2 form
  */
-import { ref, computed, watch } from 'vue'
+import { ref, computed, watch, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { sendAuthOtp, forgotPassword } from '@/api/auth.api'
 
 import AuthSidebar from '@/components/common/AuthSidebar.vue'
+import DemoOtpToast from '@/components/common/DemoOtpToast.vue'
 import IconUser from '@/components/icons/IconUser.vue'
 import IconMail from '@/components/icons/IconMail.vue'
 import IconLock from '@/components/icons/IconLock.vue'
@@ -63,6 +65,132 @@ const confirmPassword = ref('')
 const showRegPassword = ref(false)
 const showConfirmPassword = ref(false)
 
+// ===== State OTP cho Đăng ký & Quên mật khẩu =====
+const regOtpStep = ref(false)
+const regOtpCode = ref('')
+const regOtpChannel = ref('')
+const regOtpMaskedTarget = ref('')
+const regResendSec = ref(0)
+let regResendTimer = null
+
+const showForgotModal = ref(false)
+const forgotStep = ref(1)
+const forgotIdentifier = ref('')
+const forgotOtpCode = ref('')
+const forgotNewPassword = ref('')
+const forgotConfirmPassword = ref('')
+const forgotError = ref('')
+const forgotSuccess = ref('')
+const forgotLoading = ref(false)
+const forgotMaskedTarget = ref('')
+const forgotResendSec = ref(0)
+let forgotTimer = null
+
+const demoToast = ref({ visible: false, channel: 'SMS_DEMO', target: '', code: '', mode: 'register' })
+
+function startRegTimer() {
+  if (regResendTimer) clearInterval(regResendTimer)
+  regResendSec.value = 30
+  regResendTimer = setInterval(() => {
+    regResendSec.value--
+    if (regResendSec.value <= 0) {
+      clearInterval(regResendTimer)
+      regResendTimer = null
+    }
+  }, 1000)
+}
+
+function startForgotTimer() {
+  if (forgotTimer) clearInterval(forgotTimer)
+  forgotResendSec.value = 30
+  forgotTimer = setInterval(() => {
+    forgotResendSec.value--
+    if (forgotResendSec.value <= 0) {
+      clearInterval(forgotTimer)
+      forgotTimer = null
+    }
+  }, 1000)
+}
+
+function openForgotModal() {
+  forgotStep.value = 1
+  forgotIdentifier.value = loginEmailOrPhone.value.trim()
+  forgotOtpCode.value = ''
+  forgotNewPassword.value = ''
+  forgotConfirmPassword.value = ''
+  forgotError.value = ''
+  forgotSuccess.value = ''
+  showForgotModal.value = true
+}
+
+async function handleSendForgotOtp() {
+  forgotError.value = ''
+  const target = forgotIdentifier.value.trim()
+  if (!target) {
+    forgotError.value = 'Vui lòng nhập Email hoặc Số điện thoại'
+    return
+  }
+  forgotLoading.value = true
+  try {
+    const res = await sendAuthOtp(target, 'FORGOT_PASSWORD')
+    forgotMaskedTarget.value = res?.maskedTarget || target
+    forgotStep.value = 2
+    startForgotTimer()
+    if (res?.demoOtp) {
+      demoToast.value = {
+        visible: true,
+        channel: res.channel || 'SMS_DEMO',
+        target: res.maskedTarget || target,
+        code: res.demoOtp,
+        mode: 'forgot',
+      }
+    }
+  } catch (err) {
+    forgotError.value = err.response?.data?.message || 'Không thể gửi mã OTP'
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
+async function handleResetPassword() {
+  forgotError.value = ''
+  if (!forgotOtpCode.value.trim()) {
+    forgotError.value = 'Vui lòng nhập mã OTP'
+    return
+  }
+  if (forgotNewPassword.value.length < 6) {
+    forgotError.value = 'Mật khẩu mới phải từ 6 ký tự trở lên'
+    return
+  }
+  if (forgotNewPassword.value !== forgotConfirmPassword.value) {
+    forgotError.value = 'Mật khẩu xác nhận không khớp'
+    return
+  }
+  forgotLoading.value = true
+  try {
+    await forgotPassword({
+      identifier: forgotIdentifier.value.trim(),
+      otpCode: forgotOtpCode.value.trim(),
+      newPassword: forgotNewPassword.value,
+      confirmPassword: forgotConfirmPassword.value,
+    })
+    demoToast.value.visible = false
+    forgotSuccess.value = 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập ngay.'
+    setTimeout(() => {
+      showForgotModal.value = false
+    }, 1500)
+  } catch (err) {
+    forgotError.value = err.response?.data?.message || 'Không thể đặt lại mật khẩu'
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
+onUnmounted(() => {
+  if (regResendTimer) clearInterval(regResendTimer)
+  if (forgotTimer) clearInterval(forgotTimer)
+})
+
 // ===== Xử lý Đăng nhập =====
 async function handleLogin() {
   errorMessage.value = ''
@@ -111,9 +239,46 @@ function validateRegister() {
   return ''
 }
 
-async function handleRegister() {
+async function requestRegisterOtp() {
   errorMessage.value = validateRegister()
   if (errorMessage.value) return
+
+  loading.value = true
+  try {
+    const res = await sendAuthOtp(regEmailOrPhone.value.trim(), 'REGISTER')
+    regOtpChannel.value = res?.channel || 'EMAIL'
+    regOtpMaskedTarget.value = res?.maskedTarget || regEmailOrPhone.value.trim()
+    regOtpStep.value = true
+    startRegTimer()
+    if (res?.demoOtp) {
+      demoToast.value = {
+        visible: true,
+        channel: res.channel || 'SMS_DEMO',
+        target: res.maskedTarget || regEmailOrPhone.value.trim(),
+        code: res.demoOtp,
+        mode: 'register',
+      }
+    }
+  } catch (err) {
+    console.error('Lỗi gửi OTP đăng ký:', err)
+    errorMessage.value =
+      err.response?.data?.message || err.message || 'Không thể gửi mã OTP, vui lòng thử lại'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleRegister() {
+  if (!regOtpStep.value) {
+    await requestRegisterOtp()
+    return
+  }
+
+  errorMessage.value = ''
+  if (!regOtpCode.value.trim()) {
+    errorMessage.value = 'Vui lòng nhập mã xác thực OTP'
+    return
+  }
 
   const body = {
     username: fullName.value.trim(),
@@ -122,11 +287,13 @@ async function handleRegister() {
     confirmPassword: confirmPassword.value,
     gender: gender.value.toUpperCase(),
     preferredLanguage: 'vi',
+    otpCode: regOtpCode.value.trim(),
   }
 
   loading.value = true
   try {
     await auth.register(body)
+    demoToast.value.visible = false
     router.push('/chat')
   } catch (err) {
     console.error('Lỗi đăng ký:', err)
@@ -256,7 +423,7 @@ function onAfterEnter() {
                   <input id="login-remember" v-model="rememberMe" type="checkbox" />
                   <span>Ghi nhớ đăng nhập</span>
                 </label>
-                <a href="#" class="forgot-link">Quên mật khẩu?</a>
+                <a href="#" class="forgot-link" @click.prevent="openForgotModal">Quên mật khẩu?</a>
               </div>
 
               <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
@@ -275,104 +442,150 @@ function onAfterEnter() {
               novalidate
               @submit.prevent="handleRegister"
             >
-              <div class="field-group">
-                <label class="field-label">Họ và tên</label>
-                <div class="input-wrapper">
-                  <IconUser :size="16" class="input-icon" />
-                  <input
-                    id="register-fullname"
-                    v-model="fullName"
-                    type="text"
-                    class="auth-input"
-                    placeholder="Tên người dùng"
-                  />
+              <template v-if="!regOtpStep">
+                <div class="field-group">
+                  <label class="field-label">Họ và tên</label>
+                  <div class="input-wrapper">
+                    <IconUser :size="16" class="input-icon" />
+                    <input
+                      id="register-fullname"
+                      v-model="fullName"
+                      type="text"
+                      class="auth-input"
+                      placeholder="Tên người dùng"
+                    />
+                  </div>
                 </div>
-              </div>
 
-              <div class="field-group">
-                <label class="field-label">Giới tính</label>
-                <div class="gender-group">
+                <div class="field-group">
+                  <label class="field-label">Giới tính</label>
+                  <div class="gender-group">
+                    <button
+                      id="gender-male"
+                      type="button"
+                      :class="['gender-btn', { active: gender === 'male' }]"
+                      @click="gender = 'male'"
+                    >
+                      Nam
+                    </button>
+                    <button
+                      id="gender-female"
+                      type="button"
+                      :class="['gender-btn', { active: gender === 'female' }]"
+                      @click="gender = 'female'"
+                    >
+                      Nữ
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">Email hoặc số điện thoại</label>
+                  <div class="input-wrapper">
+                    <IconMail :size="16" class="input-icon" />
+                    <input
+                      id="register-email"
+                      v-model="regEmailOrPhone"
+                      type="text"
+                      class="auth-input"
+                      placeholder="Email hoặc số điện thoại"
+                    />
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">Mật khẩu</label>
+                  <div class="input-wrapper">
+                    <IconLock :size="16" class="input-icon" />
+                    <input
+                      id="register-password"
+                      v-model="regPassword"
+                      :type="showRegPassword ? 'text' : 'password'"
+                      class="auth-input"
+                      placeholder="Tối thiểu 6 ký tự"
+                    />
+                    <button
+                      type="button"
+                      class="toggle-pw"
+                      @click="showRegPassword = !showRegPassword"
+                    >
+                      <IconEye v-if="!showRegPassword" :size="16" />
+                      <IconEyeOff v-else :size="16" />
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field-group">
+                  <label class="field-label">Xác nhận mật khẩu</label>
+                  <div class="input-wrapper">
+                    <IconLock :size="16" class="input-icon" />
+                    <input
+                      id="register-confirm-password"
+                      v-model="confirmPassword"
+                      :type="showConfirmPassword ? 'text' : 'password'"
+                      class="auth-input"
+                      placeholder="Nhập lại mật khẩu"
+                    />
+                    <button
+                      type="button"
+                      class="toggle-pw"
+                      @click="showConfirmPassword = !showConfirmPassword"
+                    >
+                      <IconEye v-if="!showConfirmPassword" :size="16" />
+                      <IconEyeOff v-else :size="16" />
+                    </button>
+                  </div>
+                </div>
+              </template>
+
+              <template v-else>
+                <div class="otp-info-box">
+                  <p class="otp-info-text">
+                    Mã xác thực 6 số đã được gửi tới <strong>{{ regOtpMaskedTarget }}</strong>
+                    <span v-if="regOtpChannel === 'SMS_DEMO'"> (Chế độ SMS Demo)</span>.
+                  </p>
+                </div>
+                <div class="field-group">
+                  <label class="field-label">Mã xác thực OTP</label>
+                  <div class="input-wrapper">
+                    <IconLock :size="16" class="input-icon" />
+                    <input
+                      id="register-otp"
+                      v-model="regOtpCode"
+                      type="text"
+                      maxlength="6"
+                      class="auth-input otp-input"
+                      placeholder="Nhập 6 chữ số OTP"
+                    />
+                  </div>
+                </div>
+                <div class="otp-actions-row">
                   <button
-                    id="gender-male"
                     type="button"
-                    :class="['gender-btn', { active: gender === 'male' }]"
-                    @click="gender = 'male'"
+                    class="otp-link-btn"
+                    @click="regOtpStep = false; errorMessage = ''"
                   >
-                    Nam
+                    ← Quay lại sửa thông tin
                   </button>
                   <button
-                    id="gender-female"
                     type="button"
-                    :class="['gender-btn', { active: gender === 'female' }]"
-                    @click="gender = 'female'"
+                    class="otp-link-btn"
+                    :disabled="regResendSec > 0 || loading"
+                    @click="requestRegisterOtp"
                   >
-                    Nữ
+                    {{ regResendSec > 0 ? `Gửi lại (${regResendSec}s)` : 'Gửi lại mã OTP' }}
                   </button>
                 </div>
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Email hoặc số điện thoại</label>
-                <div class="input-wrapper">
-                  <IconMail :size="16" class="input-icon" />
-                  <input
-                    id="register-email"
-                    v-model="regEmailOrPhone"
-                    type="text"
-                    class="auth-input"
-                    placeholder="Email hoặc số điện thoại"
-                  />
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Mật khẩu</label>
-                <div class="input-wrapper">
-                  <IconLock :size="16" class="input-icon" />
-                  <input
-                    id="register-password"
-                    v-model="regPassword"
-                    :type="showRegPassword ? 'text' : 'password'"
-                    class="auth-input"
-                    placeholder="Tối thiểu 6 ký tự"
-                  />
-                  <button
-                    type="button"
-                    class="toggle-pw"
-                    @click="showRegPassword = !showRegPassword"
-                  >
-                    <IconEye v-if="!showRegPassword" :size="16" />
-                    <IconEyeOff v-else :size="16" />
-                  </button>
-                </div>
-              </div>
-
-              <div class="field-group">
-                <label class="field-label">Xác nhận mật khẩu</label>
-                <div class="input-wrapper">
-                  <IconLock :size="16" class="input-icon" />
-                  <input
-                    id="register-confirm-password"
-                    v-model="confirmPassword"
-                    :type="showConfirmPassword ? 'text' : 'password'"
-                    class="auth-input"
-                    placeholder="Nhập lại mật khẩu"
-                  />
-                  <button
-                    type="button"
-                    class="toggle-pw"
-                    @click="showConfirmPassword = !showConfirmPassword"
-                  >
-                    <IconEye v-if="!showConfirmPassword" :size="16" />
-                    <IconEyeOff v-else :size="16" />
-                  </button>
-                </div>
-              </div>
+              </template>
 
               <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
 
               <button id="register-submit" type="submit" class="btn-primary" :disabled="loading">
-                {{ loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản' }}
+                {{
+                  loading
+                    ? (regOtpStep ? 'Đang tạo tài khoản...' : 'Đang gửi mã OTP...')
+                    : (regOtpStep ? 'Xác nhận & Tạo tài khoản' : 'Tiếp tục (Nhận mã OTP)')
+                }}
                 <IconArrowRight v-if="!loading" :size="16" />
               </button>
             </form>
@@ -380,6 +593,98 @@ function onAfterEnter() {
         </div>
       </div>
     </main>
+
+    <!-- Modal Quên mật khẩu -->
+    <div v-if="showForgotModal" class="forgot-backdrop" @click.self="showForgotModal = false">
+      <div class="forgot-modal">
+        <div class="forgot-modal-header">
+          <h3>Quên mật khẩu</h3>
+          <button type="button" class="forgot-close" @click="showForgotModal = false">✕</button>
+        </div>
+
+        <p v-if="forgotSuccess" class="forgot-success">{{ forgotSuccess }}</p>
+        <template v-else>
+          <div v-if="forgotStep === 1" class="forgot-body">
+            <p class="forgot-desc">Nhập Email hoặc Số điện thoại đã đăng ký để nhận mã xác thực OTP.</p>
+            <input
+              v-model="forgotIdentifier"
+              type="text"
+              class="auth-input forgot-input"
+              placeholder="Email hoặc số điện thoại"
+            />
+            <p v-if="forgotError" class="form-error">{{ forgotError }}</p>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="forgotLoading"
+              @click="handleSendForgotOtp"
+            >
+              {{ forgotLoading ? 'Đang gửi OTP...' : 'Gửi mã OTP' }}
+            </button>
+          </div>
+
+          <div v-else class="forgot-body">
+            <p class="forgot-desc">
+              Mã OTP đã gửi tới <strong>{{ forgotMaskedTarget }}</strong>.
+            </p>
+            <input
+              v-model="forgotOtpCode"
+              type="text"
+              maxlength="6"
+              class="auth-input forgot-input otp-input"
+              placeholder="Nhập 6 chữ số OTP"
+            />
+            <input
+              v-model="forgotNewPassword"
+              type="password"
+              class="auth-input forgot-input"
+              placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+            />
+            <input
+              v-model="forgotConfirmPassword"
+              type="password"
+              class="auth-input forgot-input"
+              placeholder="Xác nhận mật khẩu mới"
+            />
+            <div class="otp-actions-row">
+              <button type="button" class="otp-link-btn" @click="forgotStep = 1; forgotError = ''">
+                ← Đổi Email/SĐT
+              </button>
+              <button
+                type="button"
+                class="otp-link-btn"
+                :disabled="forgotResendSec > 0 || forgotLoading"
+                @click="handleSendForgotOtp"
+              >
+                {{ forgotResendSec > 0 ? `Gửi lại (${forgotResendSec}s)` : 'Gửi lại OTP' }}
+              </button>
+            </div>
+            <p v-if="forgotError" class="form-error">{{ forgotError }}</p>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="forgotLoading"
+              @click="handleResetPassword"
+            >
+              {{ forgotLoading ? 'Đang xử lý...' : 'Đặt lại mật khẩu' }}
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <DemoOtpToast
+      :visible="demoToast.visible"
+      :channel="demoToast.channel"
+      :target="demoToast.target"
+      :code="demoToast.code"
+      @close="demoToast.visible = false"
+      @fill="(code) => {
+        if (demoToast.mode === 'forgot') forgotOtpCode = code
+        else regOtpCode = code
+        demoToast.visible = false
+      }"
+    />
   </div>
 </template>
 
@@ -695,6 +1000,118 @@ function onAfterEnter() {
     padding: 11px;
     font-size: 14.5px;
   }
+}
+
+.otp-info-box {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.otp-info-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: #1e3a8a;
+  line-height: 1.5;
+}
+
+.otp-input {
+  letter-spacing: 4px;
+  font-weight: 700;
+}
+
+.otp-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.otp-link-btn {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.otp-link-btn:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.forgot-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.forgot-modal {
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+
+.forgot-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.forgot-modal-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.forgot-close {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.forgot-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.forgot-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.forgot-input {
+  padding-left: 14px !important;
+}
+
+.forgot-success {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 </style>
 

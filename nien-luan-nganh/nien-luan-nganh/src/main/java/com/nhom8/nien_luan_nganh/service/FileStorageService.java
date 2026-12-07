@@ -55,9 +55,13 @@ public class FileStorageService {
     
 
 
-    // lưu ảnh nền chủ đề (theme) của phòng chat vào
+    // lưu ảnh nền chủ đề (theme) của phòng chat vào Cloudinary hoặc local
     // messages/<roomId>/themes/<uuid>.ext
     public String saveRoomThemeImage(MultipartFile file, UUID roomId) {
+        if (cloudinaryService != null && cloudinaryService.isConfigured()) {
+            return cloudinaryService.uploadRoomThemeImage(file, roomId);
+        }
+
         String fileName = UUID.randomUUID() + getExtension(file);
         Path dir = getBaseDir().resolve("messages")
                 .resolve(roomId.toString())

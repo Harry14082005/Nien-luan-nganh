@@ -2,11 +2,13 @@ package com.nhom8.nien_luan_nganh.controller;
 
 import com.nhom8.nien_luan_nganh.dto.request.BatchPresenceRequest;
 import com.nhom8.nien_luan_nganh.dto.request.ChangePasswordRequest;
+import com.nhom8.nien_luan_nganh.dto.request.SendOtpRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdateEmailRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdatePhoneRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdateProfileRequest;
 import com.nhom8.nien_luan_nganh.dto.response.ApiResponse;
 import com.nhom8.nien_luan_nganh.dto.response.PageResponse;
+import com.nhom8.nien_luan_nganh.dto.response.SendOtpResponse;
 import com.nhom8.nien_luan_nganh.dto.response.UserPresenceResponse;
 import com.nhom8.nien_luan_nganh.dto.response.UserResponse;
 import com.nhom8.nien_luan_nganh.service.UserPresenceService;
@@ -87,6 +89,7 @@ public class UserController {
      * @param request Chứa oldPassword, newPassword, confirmNewPassword
      * @return HTTP 200 OK
      */
+
     @PutMapping("/me/password")
     public ResponseEntity<ApiResponse<Void>> changePassword(
             Authentication authentication,
@@ -214,5 +217,15 @@ public class UserController {
         UserResponse response = userService.updateAvatar(currentUserId, file);
 
         return ResponseEntity.ok(ApiResponse.success(response, "Cập nhật avatar thành công"));
+    }
+
+    //Gửi thông tin OTP
+    @PostMapping("/me/send-otp")
+    public ResponseEntity<ApiResponse<SendOtpResponse>> sendProfileOtp(
+            Authentication authentication,
+            @Valid @RequestBody SendOtpRequest request) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        SendOtpResponse response = userService.sendProfileOtp(currentUserId, request);
+        return ResponseEntity.ok(ApiResponse.success(response, "Đã gửi mã xác thực OTP"));
     }
 }

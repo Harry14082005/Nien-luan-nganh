@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <aside class="chat-info-sidebar">
     <div class="chat-info-sidebar-inner">
       <!-- 1. HEADER SIDEBAR (CHUYỂN ĐỔI THEO VIEW) -->
@@ -281,9 +281,6 @@
                       </div>
                       <div class="setting-text">
                         <span class="setting-title">Phê duyệt thành viên</span>
-                        <span class="setting-subtext">
-                          {{ isApprovalRequired ? 'Cần duyệt thành viên mới' : 'Tự do tham gia nhóm' }}
-                        </span>
                       </div>
                     </div>
                     <!-- Toggle Switch UI -->
@@ -296,6 +293,24 @@
                       />
                       <span class="slider round"></span>
                     </label>
+                  </div>
+
+                  <!-- GIẢI TÁN NHÓM (CHỈ NGƯỜI TẠO NHÓM HOẶC ADMIN KHI NGƯỜI TẠO ĐÃ RỜI NHÓM) -->
+                  <div
+                    v-if="canDissolveGroup"
+                    class="setting-item dissolve-group-box"
+                    role="button"
+                    tabindex="0"
+                    @click="openDissolveGroupWarning"
+                  >
+                    <div class="setting-info">
+                      <div class="setting-icon-wrapper dissolve-icon-wrapper">
+                        <font-awesome-icon icon="trash" />
+                      </div>
+                      <div class="setting-text">
+                        <span class="setting-title dissolve-title">Giải tán nhóm</span>
+                      </div>
+                    </div>
                   </div>
                 </div>
               </div>
@@ -351,14 +366,6 @@
             <div class="accordion-collapse" :class="{ 'is-expanded': isMembersExpanded }">
               <div class="accordion-collapse-inner">
                 <div class="accordion-body">
-                  <!-- Thanh thêm thành viên mới vào phòng -->
-                  <div class="add-member-action-bar" @click="$emit('add-member')">
-                    <div class="add-member-icon-circle">
-                      <font-awesome-icon icon="user-plus" />
-                    </div>
-                    <span class="add-member-text">Thêm thành viên</span>
-                  </div>
-
                   <!-- Danh sách Chờ phê duyệt (Chỉ Admin mới thấy) -->
                   <div v-if="isMyRoleAdmin && pendingMembers.length > 0" class="pending-approval-box">
                     <div class="pending-box-header">
@@ -412,11 +419,18 @@
                     title="Bấm để xem thông tin & tùy chọn thành viên"
                     @click="openMemberProfile(member)"
                   >
-                    <UserAvatar
-                      :name="member.username || 'Thành viên'"
-                      :src="resolveFileUrl(member.avatarUrl)"
-                      :size="34"
-                    />
+                    <div class="member-avatar-wrap">
+                      <UserAvatar
+                        :name="member.username || 'Thành viên'"
+                        :src="resolveFileUrl(member.avatarUrl)"
+                        :size="34"
+                      />
+                      <span
+                        v-if="isMemberOnline(member)"
+                        class="member-online-dot"
+                        title="Đang hoạt động"
+                      ></span>
+                    </div>
                     <div class="member-info">
                       <span class="member-name">
                         {{ member.username || 'Thành viên' }}
@@ -772,7 +786,7 @@
             <button
               type="button"
               class="btn-leave-group"
-              :disabled="leavingRoom"
+              :disabled="leavingRoom || deletingRoom"
               @click="handleClickLeaveGroup"
             >
               <font-awesome-icon icon="right-from-bracket" class="leave-icon" />
@@ -1105,11 +1119,18 @@
             title="Bấm để xem thông tin & tùy chọn"
             @click="openMemberProfile(member)"
           >
-            <UserAvatar
-              :name="member.username || 'Thành viên'"
-              :src="resolveFileUrl(member.avatarUrl)"
-              :size="36"
-            />
+            <div class="member-avatar-wrap">
+              <UserAvatar
+                :name="member.username || 'Thành viên'"
+                :src="resolveFileUrl(member.avatarUrl)"
+                :size="36"
+              />
+              <span
+                v-if="isMemberOnline(member)"
+                class="member-online-dot"
+                title="Đang hoạt động"
+              ></span>
+            </div>
             <div class="member-info">
               <span class="member-name">
                 {{ member.username || 'Thành viên' }}
@@ -1377,7 +1398,7 @@
 
           <ContactProfileCard
             :show-banner-menu="false"
-            :contact="selectedMemberProfile"
+            :contact="selectedMemberProfileWithPresence"
             @message="handleDirectMessageWithMember"
             @add-friend="handleAddFriendFromProfile"
             @cancel-friend-request="handleCancelFriendRequestFromProfile"
@@ -1460,6 +1481,61 @@
       </div>
     </Teleport>
 
+    <!-- 3.5 MODAL CẢNH BÁO GIẢI TÁN NHÓM -->
+    <Teleport to="body">
+      <div
+        v-if="showDissolveGroupModal"
+        class="profile-modal-backdrop"
+        @click.self="!deletingRoom && (showDissolveGroupModal = false)"
+      >
+        <div class="transfer-admin-modal dissolve-warning-modal">
+          <div class="transfer-modal-header">
+            <div class="transfer-header-left">
+              <div class="dissolve-warning-badge">
+                <font-awesome-icon icon="triangle-exclamation" />
+              </div>
+              <div>
+                <h4 class="transfer-title">Giải tán nhóm?</h4>
+                <p class="transfer-subtitle">
+                  Hành động này sẽ xóa vĩnh viễn nhóm
+                  <strong>"{{ displayRoomName }}"</strong> cùng toàn bộ tin nhắn, tệp đính kèm,
+                  bình chọn và lịch hẹn. Dữ liệu đã xóa không thể khôi phục.
+                </p>
+              </div>
+            </div>
+            <button
+              type="button"
+              class="btn-close"
+              :disabled="deletingRoom"
+              @click="showDissolveGroupModal = false"
+            >
+              <font-awesome-icon icon="x" />
+            </button>
+          </div>
+
+          <div class="transfer-modal-footer">
+            <button
+              type="button"
+              class="btn-cancel-transfer"
+              :disabled="deletingRoom"
+              @click="showDissolveGroupModal = false"
+            >
+              Hủy
+            </button>
+            <button
+              type="button"
+              class="btn-confirm-dissolve"
+              :disabled="deletingRoom"
+              @click="handleConfirmDissolveGroup"
+            >
+              <font-awesome-icon icon="trash" />
+              <span>{{ deletingRoom ? 'Đang giải tán...' : 'Xác nhận giải tán' }}</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
+
     <!-- 4. MODAL CẮT VÀ TẢI LÊN AVATAR NHÓM -->
     <AvatarUploadModal
       v-if="showGroupAvatarCropModal"
@@ -1496,7 +1572,8 @@ import {
   cancelFriendRequest,
   getFriendshipStatus,
   blockUser,
-  unblockUser
+  unblockUser,
+  formatLastSeen
 } from '@/api/contacts.api';
 
 // =============================================================================
@@ -2017,6 +2094,45 @@ const isMyRoleAdmin = computed(() => {
   return Boolean(chatStore.canManageActiveRoom);
 });
 
+// Kiểm tra quyền giải tán nhóm: ưu tiên người tạo nhóm nếu còn trong phòng; nếu người tạo đã rời nhóm thì cho phép Admin hiện tại
+const canDissolveGroup = computed(() => {
+  if (!isGroupRoom.value) return false;
+  const myId = authStore.user?.userId;
+  if (!myId) return false;
+  const creatorId = roomCreatorId.value;
+  const creatorStillInRoom =
+    creatorId && displayMembers.value.some((m) => String(m.userId) === String(creatorId));
+  if (creatorStillInRoom) {
+    return String(myId) === String(creatorId);
+  }
+  return isMyRoleAdmin.value;
+});
+
+const deletingRoom = ref(false);
+const showDissolveGroupModal = ref(false);
+
+// Mở modal cảnh báo xác nhận trước khi giải tán nhóm
+const openDissolveGroupWarning = () => {
+  showDissolveGroupModal.value = true;
+};
+
+// Gọi API giải tán nhóm và đóng sidebar sau khi xác nhận
+const handleConfirmDissolveGroup = async () => {
+  const rId = props.room?.roomId || chatStore.activeRoomId;
+  if (!rId || deletingRoom.value || leavingRoom.value) return;
+
+  deletingRoom.value = true;
+  try {
+    await chatStore.deleteGroupRoom(rId);
+    showDissolveGroupModal.value = false;
+    emit('close');
+  } catch (err) {
+    alert(err?.response?.data?.message || 'Không thể giải tán nhóm.');
+  } finally {
+    deletingRoom.value = false;
+  }
+};
+
 // Sắp xếp danh sách thành viên: Quản trị viên -> Thành viên thường
 const sortedDisplayMembers = computed(() => {
   return [...displayMembers.value].sort((a, b) => {
@@ -2275,7 +2391,40 @@ onMounted(() => {
 });
 
 // Quản lý popup xem hồ sơ thành viên (ContactProfileCard)
+// Kiểm tra trạng thái Online/Offline realtime của thành viên dựa trên presenceMap dùng chung
+const isMemberOnline = (member) => {
+  if (!member?.userId) return false;
+  const myId = authStore.user?.userId;
+  // Bản thân người dùng đang đăng nhập luôn hiển thị Online
+  if (myId && String(member.userId) === String(myId)) return true;
+  const p = chatStore.presenceMap[String(member.userId).toLowerCase()];
+  if (p !== undefined) return Boolean(p.isOnline);
+  return Boolean(member.isOnline ?? member.online);
+};
+
+// Lấy mốc thời gian truy cập gần nhất từ presenceMap (hoặc fallback từ dữ liệu member)
+const getMemberLastSeen = (member) => {
+  if (!member?.userId) return null;
+  const p = chatStore.presenceMap[String(member.userId).toLowerCase()];
+  if (p !== undefined) return p.lastSeenAt || null;
+  return member.lastSeenAt || null;
+};
+
 const selectedMemberProfile = ref(null);
+
+// Hợp nhất presenceMap realtime vào hồ sơ thành viên đang mở để tự động cập nhật khi modal đang hiển thị
+const selectedMemberProfileWithPresence = computed(() => {
+  const base = selectedMemberProfile.value;
+  if (!base) return null;
+  const isOnline = isMemberOnline({ userId: base.id, isOnline: base.online });
+  const lastSeenAt = getMemberLastSeen({ userId: base.id, lastSeenAt: base.lastSeenAt });
+  return {
+    ...base,
+    online: isOnline,
+    lastSeenAt,
+    statusText: isOnline ? 'Đang hoạt động' : formatLastSeen(lastSeenAt),
+  };
+});
 const isProfileMenuOpen = ref(false);
 
 const closeMemberProfile = () => {
@@ -2305,8 +2454,9 @@ const openMemberProfile = (member) => {
         ? 'Bạn (Thành viên)'
         : 'Thành viên',
     avatar: resolveFileUrl(member.avatarUrl || member.avatar || ''),
-    online: member.status === 'ACTIVE' || member.isOnline || false,
-    statusText: member.status === 'ACTIVE' ? 'Đang hoạt động' : 'Offline',
+    online: isMemberOnline(member),
+    lastSeenAt: getMemberLastSeen(member),
+    statusText: isMemberOnline(member) ? 'Đang hoạt động' : formatLastSeen(getMemberLastSeen(member)),
     bio: member.bio || member.description || 'Thành viên trong phòng trò chuyện.',
     isMe,
     isCreator,
@@ -3186,6 +3336,24 @@ input:checked + .slider:before {
 
 .member-item--clickable:hover .me-tag {
   color: #2563eb;
+}
+
+.member-avatar-wrap {
+  position: relative;
+  display: inline-flex;
+  flex-shrink: 0;
+}
+
+.member-online-dot {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background-color: #22c55e;
+  border: 2px solid #ffffff;
+  box-shadow: 0 0 0 1px rgba(34, 197, 94, 0.25);
 }
 
 .member-info {
@@ -4230,8 +4398,90 @@ input:checked + .slider:before {
   border: 1px solid #bfdbfe;
 }
 
+.dissolve-group-box {
+  margin-top: 8px;
+  cursor: pointer;
+  border: none;
+  background: transparent;
+  transition: background-color 0.15s ease;
+}
+
+.approval-box .setting-info,
+.dissolve-group-box .setting-info {
+  align-items: center;
+}
+
+.approval-box .setting-text,
+.dissolve-group-box .setting-text {
+  justify-content: center;
+}
+
+.dissolve-group-box:hover {
+  background: #fff1f2;
+}
+
+.dissolve-icon-wrapper {
+  background: #fee2e2;
+  color: #e11d48;
+}
+
+.dissolve-title {
+  color: #e11d48;
+}
+
+.dissolve-warning-badge {
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  background: #fff1f2;
+  color: #e11d48;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 18px;
+  flex-shrink: 0;
+}
+
+.btn-confirm-dissolve {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  padding: 9px 16px;
+  border-radius: 10px;
+  border: none;
+  background: #e11d48;
+  color: #ffffff;
+  font-family: 'Quicksand', sans-serif;
+  font-size: 13.5px;
+  font-weight: 700;
+  cursor: pointer;
+  transition: background-color 0.15s ease;
+}
+
+.btn-confirm-dissolve:hover:not(:disabled) {
+  background: #be123c;
+}
+
+.btn-confirm-dissolve:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
 .leave-room-section {
   padding: 6px 16px 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.btn-dissolve-group {
+  background: #fef2f2;
+  border-color: #fecaca;
+}
+
+.btn-dissolve-group:hover:not(:disabled) {
+  background: #fee2e2;
+  border-color: #fca5a5;
 }
 
 .btn-leave-group {

@@ -103,3 +103,27 @@ export const getSuggestedUsers = async () => {
   }
 }
 
+export const sendProfileOtp = (purpose, identifier = null) => {
+  return http
+    .post('/users/me/send-otp', { purpose, identifier })
+    .then((res) => res.data?.data ?? res.data)
+}
+
+export const changePassword = (body) => {
+  return http
+    .put('/users/me/password', body)
+    .then((res) => res.data?.data ?? res.data)
+}
+
+export const updateEmail = (body) => {
+  return http
+    .put('/users/me/email', body)
+    .then((res) => res.data?.data ?? res.data)
+}
+
+export const updatePhone = (body) => {
+  return http
+    .put('/users/me/phone', body)
+    .then((res) => res.data?.data ?? res.data)
+}
+

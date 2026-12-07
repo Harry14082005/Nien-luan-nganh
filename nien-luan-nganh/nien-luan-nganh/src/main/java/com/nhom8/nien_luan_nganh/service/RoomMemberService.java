@@ -54,6 +54,7 @@ public class RoomMemberService {
     private final MessageMapper messageMapper;
     private final ApplicationEventPublisher eventPublisher;
     private final NotificationService notificationService;
+    private final RoomCleanupService roomCleanupService;
 
     // 1. Thêm thành viên lúc tạo
     // 2. Thêm thành viên vô nhóm đã tạo
@@ -804,8 +805,7 @@ public class RoomMemberService {
     }
 
     private void deleteRoomCompletely(Room room) {
-        messageRepository.deleteAllByRoomId(room.getRoomId());
-        roomRepository.delete(room); // cascade xoá luôn room_members
+        roomCleanupService.deleteRoomAndAllData(room);
     }
 
     private Room getRoomOrThrow(UUID roomId) {

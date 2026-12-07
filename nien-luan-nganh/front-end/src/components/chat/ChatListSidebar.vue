@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 // █████████████████████████████████████████████████████████████████████████████
 // PHẦN 1: IMPORT & KHỞI TẠO STORE / STATE
 // █████████████████████████████████████████████████████████████████████████████
@@ -279,20 +279,26 @@ section.nameApp:hover {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 18px 24px;
-  padding-bottom: 8px;
+  padding: 10px 24px 14px 24px;
+  min-height: 60px;
 }
 .left-namePage {
   display: flex;
+  align-items: center;
+  gap: 10px;
   font-size: 26px;
-  float: left;
-  color: #223451;
+  line-height: 1.25;
+  color: #1e293b;
   font-weight: 700;
 }
 .right-namePage {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
   background-color: #e6edfd;
-  padding: 9px;
-  border-radius: 0.7rem;
+  border-radius: 10px;
   cursor: pointer;
   color: #2563eb;
 }

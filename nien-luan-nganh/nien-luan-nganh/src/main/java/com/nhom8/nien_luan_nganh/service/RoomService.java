@@ -25,6 +25,7 @@ import com.nhom8.nien_luan_nganh.mapper.MessageMapper;
 import com.nhom8.nien_luan_nganh.mapper.RoomMapper;
 import com.nhom8.nien_luan_nganh.repository.FriendshipRepository;
 import com.nhom8.nien_luan_nganh.repository.MessageRepository;
+import com.nhom8.nien_luan_nganh.repository.NotificationRepository;
 import com.nhom8.nien_luan_nganh.repository.PollRepository;
 import com.nhom8.nien_luan_nganh.repository.ReminderRepository;
 import com.nhom8.nien_luan_nganh.repository.RoomMemberRepository;
@@ -63,6 +64,7 @@ public class RoomService {
     private final FileStorageService fileStorageService;
     private final ApplicationEventPublisher eventPublisher;
     private final NotificationService notificationService;
+    private final RoomCleanupService roomCleanupService;
 
     // tạo group
     @Transactional
@@ -752,16 +754,27 @@ public class RoomService {
         String oldTheme = room.getTheme();
         String themeValue = (theme != null && !theme.isBlank()) ? theme.trim() : "default";
 
-        // Xóa file ảnh nền tùy chỉnh cũ trong uploads/messages/<roomId>/themes/ nếu đổi
-        // sang chủ đề hoặc ảnh mới
-        if (oldTheme != null && oldTheme.contains("messages/") && oldTheme.contains("/themes/")) {
-            java.util.regex.Matcher matcher = java.util.regex.Pattern
-                    .compile("messages/[a-zA-Z0-9-]+/themes/[^\"\\\\\\s,}]+")
-                    .matcher(oldTheme);
-            if (matcher.find()) {
-                String oldStorageKey = matcher.group();
-                if (!themeValue.contains(oldStorageKey)) {
-                    fileStorageService.deleteFile(oldStorageKey);
+        // Xóa file ảnh nền tùy chỉnh cũ (trên Cloudinary hoặc local uploads/messages/<roomId>/themes/) nếu đổi sang chủ đề mới
+        if (oldTheme != null) {
+            if (oldTheme.contains("res.cloudinary.com") && oldTheme.contains("/chat_app/themes/")) {
+                java.util.regex.Matcher cloudMatcher = java.util.regex.Pattern
+                        .compile("https://res\\.cloudinary\\.com/[^\"\\\\\\s,}]+/chat_app/themes/[^\"\\\\\\s,}]+")
+                        .matcher(oldTheme);
+                if (cloudMatcher.find()) {
+                    String oldCloudUrl = cloudMatcher.group();
+                    if (!themeValue.contains(oldCloudUrl)) {
+                        fileStorageService.deleteFile(oldCloudUrl);
+                    }
+                }
+            } else if (oldTheme.contains("messages/") && oldTheme.contains("/themes/")) {
+                java.util.regex.Matcher matcher = java.util.regex.Pattern
+                        .compile("messages/[a-zA-Z0-9-]+/themes/[^\"\\\\\\s,}]+")
+                        .matcher(oldTheme);
+                if (matcher.find()) {
+                    String oldStorageKey = matcher.group();
+                    if (!themeValue.contains(oldStorageKey)) {
+                        fileStorageService.deleteFile(oldStorageKey);
+                    }
                 }
             }
         }
@@ -811,5 +824,57 @@ public class RoomService {
         eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, themeEvent));
 
         return themeValue;
+    }
+
+    /**
+     * Giải tán phòng chat nhóm (xóa cứng toàn bộ dữ liệu phòng + tệp đính kèm + phát WebSocket ROOM_DELETED).
+     * Chỉ người tạo nhóm (hoặc Admin nếu người tạo ban đầu đã rời nhóm) mới có quyền thực hiện.
+     */
+    @Transactional
+    public void deleteGroupRoom(UUID roomId, UUID currentUserId) {
+        Room room = roomRepository.findById(roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.ROOM_NOT_FOUND));
+
+        if (room.getRoomType() != RoomType.GROUP) {
+            throw new AppException(ErrorCode.INVALID_INPUT);
+        }
+
+        RoomMember member = roomMemberRepository
+                .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(currentUserId, roomId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOT_ROOM_MEMBER));
+
+        if (member.getStatus() != RoomMemberStatus.ACTIVE) {
+            throw new AppException(ErrorCode.NOT_ROOM_MEMBER);
+        }
+
+        // Nếu người tạo ban đầu vẫn còn trong phòng thì chỉ người tạo mới được giải tán;
+        // ngược lại (người tạo đã nhường quyền và rời nhóm) thì Admin hiện tại có quyền giải tán
+        boolean isOwner = room.getCreatedBy() != null && room.getCreatedBy().getUserId().equals(currentUserId);
+        boolean ownerStillInRoom = room.getCreatedBy() != null
+                && roomMemberRepository
+                        .findByRoomMemberId_UserIdAndRoomMemberId_RoomId(room.getCreatedBy().getUserId(), roomId)
+                        .map(m -> m.getStatus() == RoomMemberStatus.ACTIVE)
+                        .orElse(false);
+
+        if (ownerStillInRoom) {
+            if (!isOwner) {
+                throw new AppException(ErrorCode.NOT_ROOM_ADMIN);
+            }
+        } else if (member.getRoomMemberRole() != RoomRole.ADMIN) {
+            throw new AppException(ErrorCode.NOT_ROOM_ADMIN);
+        }
+
+        String roomName = room.getRoomName();
+        roomCleanupService.deleteRoomAndAllData(room);
+
+        // Phát sự kiện WebSocket thông báo phòng đã bị giải tán tới các thành viên
+        Map<String, Object> deletedEvent = new HashMap<>();
+        deletedEvent.put("type", "ROOM_DELETED");
+        deletedEvent.put("roomId", roomId.toString());
+        deletedEvent.put("roomName", roomName);
+        deletedEvent.put("actorId", currentUserId.toString());
+        eventPublisher.publishEvent(new BroadcastEvent("/topic/room." + roomId, deletedEvent));
+
+        log.info("Giải tán phòng nhóm thành công: roomId={}, name='{}', actor={}", roomId, roomName, currentUserId);
     }
 }

@@ -1,7 +1,7 @@
 # 🗺️ Lộ Trình Phát Triển Dự Án (Roadmap) - Nhóm 8
 
-> **Đề tài:** Xây dựng ứng dụng Web nhắn tin và kết nối cộng đồng tích hợp trợ lý AI thông minh (*Web Chat AI Assistant*)  
-> **Tech Stack:** Spring Boot (Java 21), MySQL 8.0, Vue.js 3, Pinia, Spring Security, JJWT 0.12.6, WebSocket STOMP, Google Gemini AI.
+> **Đề tài:** Xây dựng ứng dụng Web nhắn tin và kết nối cộng đồng tích hợp trợ lý AI thông minh (*Web Chat AI Assistant - Feam*)  
+> **Tech Stack:** Spring Boot (Java 21), MySQL 8.0, Vue.js 3, Pinia, Spring Security, JJWT 0.12.6, WebSocket STOMP, Groq Cloud AI (LLaMA 3.3), Cloudinary, PWA (`vite-plugin-pwa`).
 
 ---
 
@@ -98,12 +98,17 @@
 - [x] Rời nhóm kèm chuyển quyền trưởng nhóm (Transfer Owner) (`DELETE /api/v1/rooms/{roomId}/members/leave`).
 - [x] Lấy danh sách bạn bè có thể mời vào phòng chat (`GET /api/v1/rooms/{roomId}/members/invitable`).
 - [x] Đánh dấu đã đọc (`PUT /members/me/read`) và đã nhận (`PUT /members/me/delivered`).
-- [ ] Đổi tên nhóm, avatar nhóm, xóa phòng (`PUT/DELETE /api/v1/rooms/{roomId}`).
+- [x] Đổi tên nhóm (`PUT /api/v1/rooms/{roomId}/name`), đổi avatar nhóm (`POST /api/v1/rooms/{roomId}/avatar`), tắt/bật thông báo phòng (`PUT /api/v1/rooms/{roomId}/mute`).
+- [x] Liên kết mời vào nhóm (`GET .../invite-link`, `GET /invite/{inviteCode}`, `POST /invite/{inviteCode}/join`) hỗ trợ xem trước thông tin nhóm và chế độ chờ duyệt.
+- [x] Tùy chỉnh chủ đề phòng chat (`PUT /{roomId}/theme`, `POST /{roomId}/theme/image`) lưu ảnh nền lên Cloudinary (`chat_app/themes/{roomId}`), đồng bộ realtime qua WebSocket và tự dọn dẹp ảnh nền cũ.
+- [x] Chặn thành viên `PENDING` nhắn tin (`ErrorCode.ROOM_MEMBER_PENDING`) và tự động xóa/ẩn đoạn chat khi bị kick hoặc rời nhóm.
+- [x] Giải tán phòng nhóm (`DELETE /api/v1/rooms/{roomId}`): xóa cứng toàn bộ dữ liệu phòng, tệp Cloudinary và đồng bộ `ROOM_DELETED` realtime.
 
 ---
 
 ### ✅ Chặng 7: Phân hệ Tin nhắn & Cảm xúc (Messages & Reactions Module) - *[HOÀN THÀNH]*
-- [x] Gửi tin nhắn Text, Image, File đính kèm (`POST /api/v1/rooms/{roomId}/messages`).
+- [x] Gửi tin nhắn Text, Image, File đính kèm (`POST /api/v1/rooms/{roomId}/messages`), chèn Emoji Unicode (`vue3-emoji-picker`, `utf8mb4`) và gắn thẻ `@username` / `@all`.
+- [x] Tích hợp lưu trữ đám mây **Cloudinary** (`CloudinaryService`, ưu tiên upload lên Cloudinary và tự động fallback về thư mục `uploads/` khi chưa cấu hình).
 - [x] Trả lời tin nhắn (Reply message cha - tự tham chiếu self-reference).
 - [x] Thu hồi tin nhắn (`isRevoked = true`), sửa tin nhắn (`isEdited = true`), lưu vào `message_histories` và xem lịch sử (`GET .../history`).
 - [x] Ghim / Bỏ ghim tin nhắn quan trọng trong phòng chat (`POST/DELETE .../pins`, `GET .../pins`).
@@ -145,14 +150,14 @@
 
 ---
 
-### 🔹 Chặng 11: Phân hệ Thông báo (Notifications Module)
-- [ ] Tạo thông báo tự động khi có: Lời mời kết bạn, được thêm vào nhóm, có lịch hẹn mới, có poll mới.
-- [ ] Đẩy thông báo thời gian thực về kênh riêng của từng user qua WebSocket (`/user/queue/notifications`).
-- [ ] Đánh dấu thông báo đã đọc (`is_read = true`).
+### ✅ Chặng 11: Phân hệ Thông báo (Notifications Module) - *[HOÀN THÀNH]*
+- [x] Tạo thông báo tự động khi có: Lời mời kết bạn, yêu cầu/duyệt vào nhóm, nhắc tên (`@mention`), lịch hẹn mới, poll mới.
+- [x] Đẩy thông báo thời gian thực về kênh riêng của từng user qua WebSocket (`/user/queue/notifications`).
+- [x] Đánh dấu đã đọc từng thông báo hoặc tất cả (`PATCH /api/v1/notifications/{id}/read`, `PATCH /read-all`) kèm giao diện `NotificationPopover.vue` & `NotificationToast.vue`.
 
 ---
 
-### 🟡 Chặng 12: Tích hợp Trợ lý Trí tuệ Nhân tạo AI (AI Assistant - Groq LLaMA) - *[ĐẠT 80%]*
+### ✅ Chặng 12: Tích hợp Trợ lý Trí tuệ Nhân tạo AI (AI Assistant - Groq LLaMA) - *[HOÀN THÀNH]*
 - [x] **Dịch tin nhắn tự động (AI Translation):** 
   - Tích hợp `AiConfig`, `AiService`, `GroqAiServiceImpl` (kết nối LLaMA 3.3 qua Groq API tốc độ cao).
   - Tự động nhận diện ngôn ngữ gốc (`AiPromptBuilder.detectLanguagePrompt`).
@@ -163,28 +168,31 @@
   - Endpoint `POST /api/v1/rooms/{roomId}/ai/suggestions` (Rate limit 5 lần/phút, eager fetch chống LazyInitializationException).
   - Prompt thông minh bóc tách câu hỏi và các phương án biểu quyết (`AiPromptBuilder.extractPollPrompt`).
   - Giao diện chia ngăn trực tiếp trong bong bóng tin nhắn và tùy chọn trong menu `...`, tự động điền dữ liệu vào `CreatePollModal.vue`.
-- [ ] **Tự động nhận diện Lịch hẹn (AI Reminder Suggestion):** AI đọc nội dung chat (ví dụ: *"Tối mai 7h nhóm mình họp ở quán Highlands nhé"*), tự động bóc tách ngày/giờ/địa điểm và gợi ý nút "Tạo lịch hẹn" liên kết vào `reminder_resource`.
+- [x] **Tự động nhận diện Lịch hẹn (AI Reminder Suggestion):**
+  - Bộ phát hiện ý định hẹn giờ trên Frontend (`reminderDetector.js`) kết hợp `AiSuggestionController`.
+  - Tự động bóc tách tiêu đề, ngày/giờ, địa điểm từ hội thoại để điền sẵn vào `CreateReminderModal.vue` và liên kết `reminder_resource`.
 
 ---
 
-### 🔹 Chặng 13: Phân hệ Quản trị viên (Admin Module)
-- [ ] Thống kê hệ thống: Tổng số user, số phòng chat, số tin nhắn trong ngày.
-- [ ] Quản lý người dùng: Khóa tài khoản vi phạm (`isBanned = true`), mở khóa tài khoản.
-- [ ] Quản lý danh sách phòng chat công cộng / nhóm.
+### ✅ Chặng 13: Phân hệ Quản trị viên (Admin Module) - *[HOÀN THÀNH]*
+- [x] Thống kê hệ thống (`AdminController` + `AdminView.vue`): Tổng số user, người dùng mới gần đây, lưu lượng (`traffic`), trạng thái API/dịch vụ.
+- [x] Quản lý người dùng: Xem danh sách, tạo/cập nhật, khóa/mở khóa tài khoản (`isBanned`), xóa người dùng.
+- [x] Theo dõi nhật ký bảo mật (`GET /api/v1/admin/security/logs`) và cấu hình dịch vụ (`GET /api/v1/admin/config/services`).
 
 ---
 
-### 🟡 Chặng 14: Kết nối Giao diện Frontend (Vue.js 3 + Pinia) & Kiểm thử Hệ thống - *[ĐẠT 95%]*
+### 🟡 Chặng 14: Giao diện Frontend (Vue.js 3 + Pinia), Bảo trì & Kiểm thử - *[ĐẠT 95%]*
 - [x] Xây dựng màn hình Đăng ký / Đăng nhập bên Vue.js kết nối vào API Backend (JWT Access & Refresh Token tự động xoay vòng).
 - [x] Xây dựng giao diện Chat cá nhân, Chat nhóm, danh bạ bạn bè.
 - [x] Modal Cuộc trò chuyện mới (`NewChatModal.vue`): Chuẩn hóa chỉ cho phép tìm kiếm và tạo chat trong phạm vi bạn bè (`ACCEPTED`), bảo mật quyền riêng tư chống spam.
 - [x] Phân trang tin nhắn 2 chiều (Bi-directional Infinite Scroll): Cuộn lên tải tin cũ (Prepend) & cuộn xuống tải tin mới (Append), cơ chế neo giữ tọa độ cuộn (Scroll Anchoring) mượt mà không bị giật/nhảy màn hình.
 - [x] Nút cuộn thông minh về tin nhắn mới nhất (Adaptive Smart Scroll): Gia tốc thích ứng và lướt mượt mà (`smooth scroll`), không bị giật cục hay teleport đột ngột.
 - [x] Trạng thái đang gõ chữ thời gian thực (Typing indicator): Đồng bộ qua WebSocket STOMP, chỉ hiển thị trên màn hình đối phương kèm hiệu ứng chấm nhảy và hiển thị trên thanh Header.
-- [x] Trạng thái Online / Offline / LastSeenAt thời gian thực của bạn bè.
+- [x] Trạng thái Online / Offline / LastSeenAt thời gian thực ở danh sách chat, danh bạ và danh sách thành viên phòng (`ChatInfoSidebar.vue`).
 - [x] Xem và quản lý đa phương tiện (Ảnh / Video / Tệp tin đính kèm) trong Sidebar thông tin phòng chat, tự động sắp xếp theo thứ tự mới nhất (DESC).
-- [x] Đầy đủ các tương tác tin nhắn: Trả lời (Reply), Chỉnh sửa, Thu hồi, Ghim / Bỏ ghim, Thả / Gỡ cảm xúc (Reactions).
+- [x] Đầy đủ các tương tác tin nhắn: Trả lời (Reply), Chỉnh sửa, Thu hồi, Ghim / Bỏ ghim, Thả / Gỡ cảm xúc (Reactions), Gắn thẻ (`@tag` / `@all`) kèm nút nhảy nhanh (`Jump to mention`).
 - [x] Widget Bình chọn (Polls) trực tiếp trong khung chat và quản lý trên Sidebar.
-- [x] Widget Lịch hẹn & Nhắc nhở (Reminders) trực tiếp trong khung chat (`ReminderMessageCard.vue`), RSVP và quản lý trên Sidebar.
-- [ ] Hệ thống Thông báo thời gian thực (Notifications) trên giao diện.
+- [x] Widget Lịch hẹn & Nhắc nhở (Reminders) trực tiếp trong khung chat (`ReminderMessageCard.vue`), RSVP, quản lý trên Sidebar và Không gian cá nhân (`PrivateSpaceView.vue`, hỗ trợ điều hướng về đúng tin nhắn lịch hẹn).
+- [x] Hệ thống Thông báo thời gian thực (`NotificationPopover.vue`, `NotificationToast.vue`).
+- [x] Nâng cấp bảo trì thích ứng & phòng ngừa: Giao diện Responsive đa thiết bị, ứng dụng Web tiến bộ PWA (`vite-plugin-pwa`, `Modal_PwaInstallGuide.vue`), giới hạn tần suất (`RateLimiterService` cho cả chat 20 tin/phút & AI 5 req/phút) và chuẩn hóa ghi nhật ký (`@Slf4j`).
 - [ ] Kiểm thử toàn diện End-to-End (E2E) và hoàn tất báo cáo Niên luận.

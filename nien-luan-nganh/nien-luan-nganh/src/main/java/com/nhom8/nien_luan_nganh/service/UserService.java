@@ -1,12 +1,15 @@
 package com.nhom8.nien_luan_nganh.service;
 
 import com.nhom8.nien_luan_nganh.dto.request.ChangePasswordRequest;
+import com.nhom8.nien_luan_nganh.dto.request.SendOtpRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdateEmailRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdatePhoneRequest;
 import com.nhom8.nien_luan_nganh.dto.request.UpdateProfileRequest;
 import com.nhom8.nien_luan_nganh.dto.response.PageResponse;
+import com.nhom8.nien_luan_nganh.dto.response.SendOtpResponse;
 import com.nhom8.nien_luan_nganh.dto.response.UserResponse;
 import com.nhom8.nien_luan_nganh.entity.User;
+import com.nhom8.nien_luan_nganh.enums.OtpPurpose;
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.mapper.UserMapper;
@@ -50,6 +53,50 @@ public class UserService {
 
     @Autowired
     private FileStorageService fileStorageService;
+
+    @Autowired(required = false)
+    private OtpService otpService;
+
+    /**
+     * Gửi mã OTP xác thực cho các thao tác bảo mật trong Cài đặt (Đổi mật khẩu, Đổi Email, Đổi SĐT).
+     */
+    public SendOtpResponse sendProfileOtp(UUID currentUserId, SendOtpRequest request) {
+        User user = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        return switch (request.getPurpose()) {
+            case CHANGE_PASSWORD -> {
+                String target = (user.getEmail() != null && !user.getEmail().isBlank())
+                        ? user.getEmail()
+                        : user.getPhoneNumber();
+                if (target == null || target.isBlank()) {
+                    throw new AppException(ErrorCode.INVALID_INPUT);
+                }
+                yield otpService.sendOtp(OtpPurpose.CHANGE_PASSWORD, target);
+            }
+            case UPDATE_EMAIL -> {
+                String newEmail = request.getIdentifier() != null ? request.getIdentifier().trim() : "";
+                if (!newEmail.matches("^[A-Za-z0-9+_.-]+@(.+)$")) {
+                    throw new AppException(ErrorCode.EMAIL_INVALID);
+                }
+                if (!newEmail.equalsIgnoreCase(user.getEmail()) && userRepository.existsByEmail(newEmail)) {
+                    throw new AppException(ErrorCode.EMAIL_EXISTED);
+                }
+                yield otpService.sendOtp(OtpPurpose.UPDATE_EMAIL, newEmail);
+            }
+            case UPDATE_PHONE -> {
+                String newPhone = request.getIdentifier() != null ? request.getIdentifier().trim() : "";
+                if (!newPhone.matches("^(0|\\+84)\\d{9}$")) {
+                    throw new AppException(ErrorCode.PHONE_INVALID);
+                }
+                if (!newPhone.equals(user.getPhoneNumber()) && userRepository.existsByPhoneNumber(newPhone)) {
+                    throw new AppException(ErrorCode.PHONE_NUMBER_EXISTED);
+                }
+                yield otpService.sendOtp(OtpPurpose.UPDATE_PHONE, newPhone);
+            }
+            default -> throw new AppException(ErrorCode.INVALID_INPUT);
+        };
+    }
 
     @Autowired
     private org.springframework.context.ApplicationEventPublisher eventPublisher;
@@ -121,6 +168,15 @@ public class UserService {
             throw new AppException(ErrorCode.NEW_PASSWORD_SAME_AS_OLD);
         }
 
+        if (otpService != null) {
+            String target = (user.getEmail() != null && !user.getEmail().isBlank())
+                    ? user.getEmail()
+                    : user.getPhoneNumber();
+            if (target != null && !target.isBlank()) {
+                otpService.verifyOtp(OtpPurpose.CHANGE_PASSWORD, target, request.getOtpCode());
+            }
+        }
+
         // 3. Bam mat khau moi va luu lai
         user.setPassword(passwordEncoder.encode(request.getNewPassword()));
         userRepository.save(user);
@@ -154,6 +210,10 @@ public class UserService {
             throw new AppException(ErrorCode.EMAIL_EXISTED);
         }
 
+        if (otpService != null) {
+            otpService.verifyOtp(OtpPurpose.UPDATE_EMAIL, newEmail, request.getOtpCode());
+        }
+
         user.setEmail(newEmail);
         userRepository.save(user);
         return userMapper.toUserResponse(user);
@@ -185,6 +245,10 @@ public class UserService {
         // Kiểm tra xem đã có ai dùng số điện thoại này chưa
         if (userRepository.existsByPhoneNumber(newPhone)) {
             throw new AppException(ErrorCode.PHONE_NUMBER_EXISTED);
+        }
+
+        if (otpService != null) {
+            otpService.verifyOtp(OtpPurpose.UPDATE_PHONE, newPhone, request.getOtpCode());
         }
 
         user.setPhoneNumber(newPhone);

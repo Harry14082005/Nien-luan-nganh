@@ -1,9 +1,11 @@
 <script setup>
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, watch } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { storeToRefs } from 'pinia'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useAuthStore } from '@/stores/auth'
+import { useChatStore } from '@/stores/chat'
+import { useNotificationStore } from '@/stores/notification'
 import { getImageUrl } from '@/api/user.api'
 
 const props = defineProps({
@@ -13,7 +15,33 @@ const props = defineProps({
   },
 })
 const auth = useAuthStore()
+const chatStore = useChatStore()
+const notificationStore = useNotificationStore()
 const { user: me } = storeToRefs(auth)
+
+// Kiểm tra có tin nhắn chưa đọc ở các phòng chat
+const hasNewMessages = computed(() => {
+  if (chatStore.totalUnreadCount > 0) return true
+  return (chatStore.rooms || []).some((r) => r.hasUnread || (r.unreadCount || 0) > 0)
+})
+
+// Kiểm tra có thông báo kết bạn mới chưa đọc (ẩn khi đang đứng ở tab Danh bạ)
+const hasNewContacts = computed(() => {
+  if (activeTab.value === 'contactList') return false
+  return (notificationStore.notifications || []).some(
+    (n) => !n.isRead && String(n.notificationType || '').startsWith('FRIEND_'),
+  )
+})
+
+// Kiểm tra có lịch hẹn hoặc bình chọn mới chưa đọc (ẩn khi đang đứng ở tab Không gian của tôi)
+const hasNewPrivateSpace = computed(() => {
+  if (activeTab.value === 'home') return false
+  return (notificationStore.notifications || []).some((n) => {
+    if (n.isRead) return false
+    const t = String(n.notificationType || '')
+    return t.startsWith('REMINDER_') || t.startsWith('POLL_')
+  })
+})
 
 const isAdmin = computed(() => {
   const role = me.value?.role
@@ -44,6 +72,27 @@ const activeTab = computed(() => {
   return 'message'
 })
 
+// Tự động đánh dấu đã đọc các thông báo thuộc tab khi người dùng mở tab đó
+watch(
+  activeTab,
+  (tab) => {
+    if (tab === 'contactList') {
+      ;(notificationStore.notifications || [])
+        .filter((n) => !n.isRead && String(n.notificationType || '').startsWith('FRIEND_'))
+        .forEach((n) => notificationStore.markAsRead(n.notificationId))
+    } else if (tab === 'home') {
+      ;(notificationStore.notifications || [])
+        .filter((n) => {
+          if (n.isRead) return false
+          const t = String(n.notificationType || '')
+          return t.startsWith('REMINDER_') || t.startsWith('POLL_')
+        })
+        .forEach((n) => notificationStore.markAsRead(n.notificationId))
+    }
+  },
+  { immediate: true },
+)
+
 function navigateTo(page, targetPath) {
   if (route && route.path === targetPath) return
   router.push(targetPath)
@@ -72,7 +121,7 @@ function navigateTo(page, targetPath) {
       >
         <div class="icon-box">
           <font-awesome-icon class="nav-icon" :icon="['far', 'house']" />
-          <span class="dot"></span>
+          <span class="dot" :class="{ 'dot--new': hasNewPrivateSpace }"></span>
         </div>
       </div>
 
@@ -88,7 +137,7 @@ function navigateTo(page, targetPath) {
       >
         <div class="icon-box">
           <font-awesome-icon class="nav-icon" :icon="['far', 'message']" />
-          <span class="dot"></span>
+          <span class="dot" :class="{ 'dot--new': hasNewMessages }"></span>
         </div>
       </div>
 
@@ -104,7 +153,7 @@ function navigateTo(page, targetPath) {
       >
         <div class="icon-box">
           <font-awesome-icon class="nav-icon" icon="user-group" />
-          <span class="dot"></span>
+          <span class="dot" :class="{ 'dot--new': hasNewContacts }"></span>
         </div>
       </div>
 
@@ -283,9 +332,15 @@ function navigateTo(page, targetPath) {
   border: 2px solid #294a86;
 }
 
-/* CHỈ HIỂN THỊ DẤU CHẤM Ở NÚT ĐANG ACTIVE */
+/* CHỈ HIỂN THỊ DẤU CHẤM Ở NÚT ĐANG ACTIVE HOẶC KHI CÓ THÔNG BÁO MỚI */
 .nav-item.active .dot {
   display: block;
+}
+
+.dot.dot--new {
+  display: block;
+  background-color: #ef4444;
+  border-color: #1e3766;
 }
 
 .account {

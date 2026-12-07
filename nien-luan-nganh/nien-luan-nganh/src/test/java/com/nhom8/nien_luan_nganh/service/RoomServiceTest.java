@@ -7,6 +7,7 @@ import com.nhom8.nien_luan_nganh.enums.RoomMemberStatus;
 import com.nhom8.nien_luan_nganh.enums.RoomRole;
 import com.nhom8.nien_luan_nganh.enums.RoomType;
 import com.nhom8.nien_luan_nganh.mapper.RoomMapper;
+import com.nhom8.nien_luan_nganh.repository.FriendshipRepository;
 import com.nhom8.nien_luan_nganh.repository.MessageRepository;
 import com.nhom8.nien_luan_nganh.repository.PollRepository;
 import com.nhom8.nien_luan_nganh.repository.ReminderRepository;
@@ -61,6 +62,12 @@ class RoomServiceTest {
 
     @Mock
     private ReminderRepository reminderRepository;
+
+    @Mock
+    private FriendshipRepository friendshipRepository;
+
+    @Mock
+    private UserPresenceService userPresenceService;
 
     @InjectMocks
     private RoomService roomService;

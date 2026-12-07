@@ -36,7 +36,7 @@ public class Room {
     private String theme = "default";
 
     @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "created_by", updatable = false, nullable = true)
+    @JoinColumn(name = "created_by", nullable = true)
     private User createdBy;
 
     @Column(name = "require_approval")

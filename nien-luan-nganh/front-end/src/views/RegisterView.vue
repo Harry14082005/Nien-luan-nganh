@@ -1,9 +1,11 @@
-﻿<script setup>
-import { ref } from 'vue'
+<script setup>
+import { ref, onUnmounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { sendAuthOtp } from '@/api/auth.api'
 
 import AuthSidebar    from '@/components/common/AuthSidebar.vue'
+import DemoOtpToast   from '@/components/common/DemoOtpToast.vue'
 import IconUser       from '@/components/icons/IconUser.vue'
 import IconMail       from '@/components/icons/IconMail.vue'
 import IconPhone      from '@/components/icons/IconPhone.vue'
@@ -23,6 +25,32 @@ const showPassword        = ref(false)
 const showConfirmPassword = ref(false)
 const errorMessage = ref('')
 const loading = ref(false)
+
+// Trạng thái xác thực OTP 2 bước khi đăng ký
+const otpStep = ref(false)
+const otpCode = ref('')
+const otpSentChannel = ref('')
+const otpMaskedTarget = ref('')
+const resendCountdown = ref(0)
+let resendTimer = null
+
+const demoToast = ref({ visible: false, channel: 'SMS_DEMO', target: '', code: '' })
+
+function startResendTimer() {
+  if (resendTimer) clearInterval(resendTimer)
+  resendCountdown.value = 30
+  resendTimer = setInterval(() => {
+    resendCountdown.value--
+    if (resendCountdown.value <= 0) {
+      clearInterval(resendTimer)
+      resendTimer = null
+    }
+  }, 1000)
+}
+
+onUnmounted(() => {
+  if (resendTimer) clearInterval(resendTimer)
+})
 
 function validate() {
   const name = fullName.value.trim()
@@ -46,9 +74,45 @@ function validate() {
   return ''
 }
 
-async function handleRegister() {
+async function requestRegisterOtp() {
   errorMessage.value = validate()
   if (errorMessage.value) return
+
+  loading.value = true
+  try {
+    const res = await sendAuthOtp(emailOrPhone.value.trim(), 'REGISTER')
+    otpSentChannel.value = res?.channel || 'EMAIL'
+    otpMaskedTarget.value = res?.maskedTarget || emailOrPhone.value.trim()
+    otpStep.value = true
+    startResendTimer()
+    if (res?.demoOtp) {
+      demoToast.value = {
+        visible: true,
+        channel: res.channel || 'SMS_DEMO',
+        target: res.maskedTarget || emailOrPhone.value.trim(),
+        code: res.demoOtp,
+      }
+    }
+  } catch (err) {
+    console.error('Lỗi gửi OTP đăng ký:', err)
+    errorMessage.value =
+      err.response?.data?.message || err.message || 'Không thể gửi mã OTP, vui lòng thử lại'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleRegister() {
+  if (!otpStep.value) {
+    await requestRegisterOtp()
+    return
+  }
+
+  errorMessage.value = ''
+  if (!otpCode.value.trim()) {
+    errorMessage.value = 'Vui lòng nhập mã xác thực OTP'
+    return
+  }
 
   const body = {
     username: fullName.value.trim(),
@@ -57,11 +121,13 @@ async function handleRegister() {
     confirmPassword: confirmPassword.value,
     gender: gender.value.toUpperCase(),
     preferredLanguage: 'vi',
+    otpCode: otpCode.value.trim(),
   }
 
   loading.value = true
   try {
     await auth.register(body)
+    demoToast.value.visible = false
     router.push('/chat')
   } catch (err) {
     console.error('Lỗi đăng ký:', err)
@@ -100,88 +166,139 @@ function goToLogin() {
 
         <form @submit.prevent="handleRegister" novalidate class="auth-form" :class="{ 'is-morphing': isSlidingToLogin }">
 
-          <div class="field-group">
-            <label class="field-label">Họ và tên</label>
-            <div class="input-wrapper">
-              <IconUser :size="16" class="input-icon" />
-              <input
-                id="register-fullname"
-                v-model="fullName"
-                type="text"
-                class="auth-input"
-                placeholder="Tên người dùng"
-              />
+          <template v-if="!otpStep">
+            <div class="field-group">
+              <label class="field-label">Họ và tên</label>
+              <div class="input-wrapper">
+                <IconUser :size="16" class="input-icon" />
+                <input
+                  id="register-fullname"
+                  v-model="fullName"
+                  type="text"
+                  class="auth-input"
+                  placeholder="Tên người dùng"
+                />
+              </div>
             </div>
-          </div>
 
-          <div class="field-group">
-            <label class="field-label">Giới tính</label>
-            <div class="gender-group">
-              <button type="button" id="gender-male"
-                :class="['gender-btn', { active: gender === 'male' }]"
-                @click="gender = 'male'">Nam</button>
-              <button type="button" id="gender-female"
-                :class="['gender-btn', { active: gender === 'female' }]"
-                @click="gender = 'female'">Nữ</button>
+            <div class="field-group">
+              <label class="field-label">Giới tính</label>
+              <div class="gender-group">
+                <button type="button" id="gender-male"
+                  :class="['gender-btn', { active: gender === 'male' }]"
+                  @click="gender = 'male'">Nam</button>
+                <button type="button" id="gender-female"
+                  :class="['gender-btn', { active: gender === 'female' }]"
+                  @click="gender = 'female'">Nữ</button>
+              </div>
             </div>
-          </div>
 
-          <div class="field-group">
-            <label class="field-label">Email hoặc số điện thoại</label>
-            <div class="input-wrapper">
-              <IconMail :size="16" class="input-icon" />
-              <input
-                id="register-identifier"
-                v-model="emailOrPhone"
-                type="text"
-                class="auth-input"
-                placeholder="Email hoặc số điện thoại"
-              />
+            <div class="field-group">
+              <label class="field-label">Email hoặc số điện thoại</label>
+              <div class="input-wrapper">
+                <IconMail :size="16" class="input-icon" />
+                <input
+                  id="register-identifier"
+                  v-model="emailOrPhone"
+                  type="text"
+                  class="auth-input"
+                  placeholder="Email hoặc số điện thoại"
+                />
+              </div>
             </div>
-          </div>
-          <div class="field-group">
-            <label class="field-label">Mật khẩu</label>
-            <div class="input-wrapper">
-              <IconLock :size="16" class="input-icon" />
-              <input
-                id="register-password"
-                v-model="password"
-                :type="showPassword ? 'text' : 'password'"
-                class="auth-input"
-                placeholder="Nhập mật khẩu"
-              />
-              <button type="button" class="toggle-pw" @click="showPassword = !showPassword">
-                <IconEye v-if="!showPassword" :size="16" />
-                <IconEyeOff v-else :size="16" />
+            <div class="field-group">
+              <label class="field-label">Mật khẩu</label>
+              <div class="input-wrapper">
+                <IconLock :size="16" class="input-icon" />
+                <input
+                  id="register-password"
+                  v-model="password"
+                  :type="showPassword ? 'text' : 'password'"
+                  class="auth-input"
+                  placeholder="Nhập mật khẩu"
+                />
+                <button type="button" class="toggle-pw" @click="showPassword = !showPassword">
+                  <IconEye v-if="!showPassword" :size="16" />
+                  <IconEyeOff v-else :size="16" />
+                </button>
+              </div>
+            </div>
+
+            <div class="field-group">
+              <label class="field-label">Xác nhận mật khẩu</label>
+              <div class="input-wrapper">
+                <IconLock :size="16" class="input-icon" />
+                <input
+                  id="register-confirm-password"
+                  v-model="confirmPassword"
+                  :type="showConfirmPassword ? 'text' : 'password'"
+                  class="auth-input"
+                  placeholder="Nhập lại mật khẩu"
+                />
+                <button type="button" class="toggle-pw" @click="showConfirmPassword = !showConfirmPassword">
+                  <IconEye v-if="!showConfirmPassword" :size="16" />
+                  <IconEyeOff v-else :size="16" />
+                </button>
+              </div>
+            </div>
+          </template>
+
+          <template v-else>
+            <div class="otp-info-box">
+              <p class="otp-info-text">
+                Mã xác thực 6 số đã được gửi tới <strong>{{ otpMaskedTarget }}</strong>
+                <span v-if="otpSentChannel === 'SMS_DEMO'"> (Chế độ SMS Demo)</span>.
+              </p>
+            </div>
+            <div class="field-group">
+              <label class="field-label">Mã xác thực OTP</label>
+              <div class="input-wrapper">
+                <IconLock :size="16" class="input-icon" />
+                <input
+                  id="register-otp"
+                  v-model="otpCode"
+                  type="text"
+                  maxlength="6"
+                  class="auth-input otp-input"
+                  placeholder="Nhập 6 chữ số OTP"
+                />
+              </div>
+            </div>
+            <div class="otp-actions-row">
+              <button type="button" class="otp-link-btn" @click="otpStep = false; errorMessage = ''">
+                ← Quay lại sửa thông tin
+              </button>
+              <button
+                type="button"
+                class="otp-link-btn"
+                :disabled="resendCountdown > 0 || loading"
+                @click="requestRegisterOtp"
+              >
+                {{ resendCountdown > 0 ? `Gửi lại (${resendCountdown}s)` : 'Gửi lại mã OTP' }}
               </button>
             </div>
-          </div>
+          </template>
 
-          <div class="field-group">
-            <label class="field-label">Xác nhận mật khẩu</label>
-            <div class="input-wrapper">
-              <IconLock :size="16" class="input-icon" />
-              <input
-                id="register-confirm-password"
-                v-model="confirmPassword"
-                :type="showConfirmPassword ? 'text' : 'password'"
-                class="auth-input"
-                placeholder="Nhập lại mật khẩu"
-              />
-              <button type="button" class="toggle-pw" @click="showConfirmPassword = !showConfirmPassword">
-                <IconEye v-if="!showConfirmPassword" :size="16" />
-                <IconEyeOff v-else :size="16" />
-              </button>
-            </div>
-          </div>
           <p v-if="errorMessage" class="form-error">{{ errorMessage }}</p>
           <button id="register-submit" type="submit" class="btn-primary" :disabled="loading">
-           {{ loading ? 'Đang tạo tài khoản...' : 'Tạo tài khoản' }}
+            {{
+              loading
+                ? (otpStep ? 'Đang tạo tài khoản...' : 'Đang gửi mã OTP...')
+                : (otpStep ? 'Xác nhận & Tạo tài khoản' : 'Tiếp tục (Nhận mã OTP)')
+            }}
             <IconArrowRight v-if="!loading" :size="16" />
           </button>
         </form>
       </div>
     </main>
+    <DemoOtpToast
+      :visible="demoToast.visible"
+      :channel="demoToast.channel"
+      :target="demoToast.target"
+      :code="demoToast.code"
+      @close="demoToast.visible = false"
+      @fill="(code) => { otpCode = code; demoToast.visible = false }"
+    />
   </div>
 </template>
 
@@ -555,5 +672,47 @@ function goToLogin() {
     margin-top: 4px;
     font-size: 14.5px !important;
   }
+}
+
+.otp-info-box {
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+  padding: 12px 14px;
+}
+
+.otp-info-text {
+  margin: 0;
+  font-size: 13.5px;
+  color: #1e3a8a;
+  line-height: 1.5;
+}
+
+.otp-input {
+  letter-spacing: 4px;
+  font-weight: 700;
+}
+
+.otp-actions-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.otp-link-btn {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.otp-link-btn:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
 }
 </style>

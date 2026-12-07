@@ -1,5 +1,8 @@
 <script setup>
 import { ref } from 'vue'
+import { useAuthStore } from '@/stores/auth'
+import { sendProfileOtp, updateEmail, updatePhone, changePassword } from '@/api/user.api'
+import DemoOtpToast from '@/components/common/DemoOtpToast.vue'
 
 const props = defineProps({
   email: {
@@ -13,14 +16,146 @@ const props = defineProps({
 })
 
 const emit = defineEmits(['close'])
+const authStore = useAuthStore()
 
-const notificationMsg = ref('')
+// Chế độ chỉnh sửa hiện tại: null | 'email' | 'phone' | 'password'
+const activeForm = ref(null)
+const loading = ref(false)
+const errorMsg = ref('')
+const successMsg = ref('')
+const otpSent = ref(false)
 
-function handleMockAction(field) {
-  notificationMsg.value = `Chức năng đổi ${field} đang được phát triển và sẽ sớm ra mắt!`
-  setTimeout(() => {
-    notificationMsg.value = ''
-  }, 3500)
+const newEmail = ref('')
+const newPhone = ref('')
+const oldPassword = ref('')
+const newPassword = ref('')
+const confirmNewPassword = ref('')
+const otpCode = ref('')
+
+const demoToast = ref({ visible: false, channel: 'SMS_DEMO', target: '', code: '' })
+
+function openForm(mode) {
+  activeForm.value = mode
+  errorMsg.value = ''
+  successMsg.value = ''
+  otpSent.value = false
+  otpCode.value = ''
+  newEmail.value = props.email || ''
+  newPhone.value = props.phoneNumber || ''
+  oldPassword.value = ''
+  newPassword.value = ''
+  confirmNewPassword.value = ''
+}
+
+function cancelForm() {
+  activeForm.value = null
+  errorMsg.value = ''
+  otpSent.value = false
+  otpCode.value = ''
+}
+
+async function handleSendOtp() {
+  errorMsg.value = ''
+  successMsg.value = ''
+  let purpose = ''
+  let target = null
+
+  if (activeForm.value === 'email') {
+    purpose = 'UPDATE_EMAIL'
+    target = newEmail.value.trim()
+    if (!target) {
+      errorMsg.value = 'Vui lòng nhập địa chỉ email mới'
+      return
+    }
+  } else if (activeForm.value === 'phone') {
+    purpose = 'UPDATE_PHONE'
+    target = newPhone.value.trim()
+    if (!target) {
+      errorMsg.value = 'Vui lòng nhập số điện thoại mới'
+      return
+    }
+  } else if (activeForm.value === 'password') {
+    purpose = 'CHANGE_PASSWORD'
+    if (!oldPassword.value || !newPassword.value || !confirmNewPassword.value) {
+      errorMsg.value = 'Vui lòng điền đầy đủ thông tin mật khẩu'
+      return
+    }
+    if (newPassword.value.length < 6) {
+      errorMsg.value = 'Mật khẩu mới phải từ 6 ký tự trở lên'
+      return
+    }
+    if (newPassword.value !== confirmNewPassword.value) {
+      errorMsg.value = 'Mật khẩu xác nhận không khớp'
+      return
+    }
+  }
+
+  loading.value = true
+  try {
+    const res = await sendProfileOtp(purpose, target)
+    otpSent.value = true
+    if (res?.demoOtp) {
+      demoToast.value = {
+        visible: true,
+        channel: res.channel || 'SMS_DEMO',
+        target: res.maskedTarget || target || '',
+        code: res.demoOtp,
+      }
+    }
+  } catch (err) {
+    errorMsg.value = err?.response?.data?.message || 'Không thể gửi mã OTP'
+  } finally {
+    loading.value = false
+  }
+}
+
+async function handleSubmitForm() {
+  errorMsg.value = ''
+  if (!otpCode.value.trim()) {
+    errorMsg.value = 'Vui lòng nhập mã OTP'
+    return
+  }
+
+  loading.value = true
+  try {
+    if (activeForm.value === 'email') {
+      const updated = await updateEmail({
+        email: newEmail.value.trim(),
+        otpCode: otpCode.value.trim(),
+      })
+      if (authStore.user && updated) {
+        authStore.user = { ...authStore.user, email: updated.email }
+      }
+      successMsg.value = 'Cập nhật email thành công!'
+    } else if (activeForm.value === 'phone') {
+      const updated = await updatePhone({
+        phoneNumber: newPhone.value.trim(),
+        otpCode: otpCode.value.trim(),
+      })
+      if (authStore.user && updated) {
+        authStore.user = { ...authStore.user, phoneNumber: updated.phoneNumber }
+      }
+      successMsg.value = 'Cập nhật số điện thoại thành công!'
+    } else if (activeForm.value === 'password') {
+      await changePassword({
+        oldPassword: oldPassword.value,
+        newPassword: newPassword.value,
+        confirmNewPassword: confirmNewPassword.value,
+        otpCode: otpCode.value.trim(),
+      })
+      successMsg.value = 'Đổi mật khẩu thành công!'
+    }
+    demoToast.value.visible = false
+    activeForm.value = null
+    otpSent.value = false
+    setTimeout(() => {
+      successMsg.value = ''
+    }, 3500)
+  } catch (err) {
+    errorMsg.value = err?.response?.data?.message || 'Xác thực OTP thất bại'
+  } finally {
+    loading.value = false
+  }
 }
 </script>
 
@@ -52,21 +187,12 @@ function handleMockAction(field) {
         <button class="close-btn" @click="emit('close')" title="Đóng">✕</button>
       </div>
 
-      <!-- Thông báo mockup -->
-      <div v-if="notificationMsg" class="notice-toast">
-        <svg
-          width="16"
-          height="16"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-        >
-          <circle cx="12" cy="12" r="10" />
-          <line x1="12" y1="8" x2="12" y2="12" />
-          <line x1="12" y1="16" x2="12.01" y2="16" />
-        </svg>
-        <span>{{ notificationMsg }}</span>
+      <!-- Thông báo thành công / lỗi -->
+      <div v-if="successMsg" class="notice-toast notice-toast--success">
+        <span>{{ successMsg }}</span>
+      </div>
+      <div v-if="errorMsg" class="notice-toast notice-toast--error">
+        <span>{{ errorMsg }}</span>
       </div>
 
       <!-- Body / Các mục thông tin xác thực -->
@@ -91,12 +217,51 @@ function handleMockAction(field) {
             </div>
             <div class="cred-info">
               <div class="cred-label">Địa chỉ Email</div>
-              <div class="cred-val">{{ props.email || 'Chưa thiết lập email' }}</div>
+              <div class="cred-val">{{ authStore.user?.email || props.email || 'Chưa thiết lập email' }}</div>
             </div>
           </div>
-          <button class="btn-mock" @click="handleMockAction('Email')">
+          <button class="btn-mock" @click="openForm('email')">
             Đổi email
           </button>
+        </div>
+
+        <div v-if="activeForm === 'email'" class="cred-edit-box">
+          <input
+            v-model="newEmail"
+            type="email"
+            class="cred-input"
+            placeholder="Nhập địa chỉ email mới"
+            :disabled="otpSent"
+          />
+          <input
+            v-if="otpSent"
+            v-model="otpCode"
+            type="text"
+            maxlength="6"
+            class="cred-input"
+            placeholder="Nhập 6 chữ số OTP gửi tới email mới"
+          />
+          <div class="cred-edit-actions">
+            <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
+            <button
+              v-if="!otpSent"
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSendOtp"
+            >
+              {{ loading ? 'Đang gửi...' : 'Gửi mã OTP' }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSubmitForm"
+            >
+              {{ loading ? 'Đang lưu...' : 'Xác nhận đổi Email' }}
+            </button>
+          </div>
         </div>
 
         <div class="cred-divider"></div>
@@ -122,12 +287,51 @@ function handleMockAction(field) {
             </div>
             <div class="cred-info">
               <div class="cred-label">Số điện thoại</div>
-              <div class="cred-val">{{ props.phoneNumber || 'Chưa liên kết số điện thoại' }}</div>
+              <div class="cred-val">{{ authStore.user?.phoneNumber || props.phoneNumber || 'Chưa liên kết số điện thoại' }}</div>
             </div>
           </div>
-          <button class="btn-mock" @click="handleMockAction('Số điện thoại')">
+          <button class="btn-mock" @click="openForm('phone')">
             Đổi số điện thoại
           </button>
+        </div>
+
+        <div v-if="activeForm === 'phone'" class="cred-edit-box">
+          <input
+            v-model="newPhone"
+            type="text"
+            class="cred-input"
+            placeholder="Nhập số điện thoại mới (VD: 0912345678)"
+            :disabled="otpSent"
+          />
+          <input
+            v-if="otpSent"
+            v-model="otpCode"
+            type="text"
+            maxlength="6"
+            class="cred-input"
+            placeholder="Nhập 6 chữ số OTP (SMS Demo)"
+          />
+          <div class="cred-edit-actions">
+            <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
+            <button
+              v-if="!otpSent"
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSendOtp"
+            >
+              {{ loading ? 'Đang gửi...' : 'Gửi mã OTP' }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSubmitForm"
+            >
+              {{ loading ? 'Đang lưu...' : 'Xác nhận đổi SĐT' }}
+            </button>
+          </div>
         </div>
 
         <div class="cred-divider"></div>
@@ -155,11 +359,73 @@ function handleMockAction(field) {
               <div class="cred-val">••••••••••••</div>
             </div>
           </div>
-          <button class="btn-mock" @click="handleMockAction('Mật khẩu')">
+          <button class="btn-mock" @click="openForm('password')">
             Đổi mật khẩu
           </button>
         </div>
+
+        <div v-if="activeForm === 'password'" class="cred-edit-box">
+          <input
+            v-model="oldPassword"
+            type="password"
+            class="cred-input"
+            placeholder="Mật khẩu hiện tại"
+            :disabled="otpSent"
+          />
+          <input
+            v-model="newPassword"
+            type="password"
+            class="cred-input"
+            placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+            :disabled="otpSent"
+          />
+          <input
+            v-model="confirmNewPassword"
+            type="password"
+            class="cred-input"
+            placeholder="Xác nhận mật khẩu mới"
+            :disabled="otpSent"
+          />
+          <input
+            v-if="otpSent"
+            v-model="otpCode"
+            type="text"
+            maxlength="6"
+            class="cred-input"
+            placeholder="Nhập 6 chữ số OTP"
+          />
+          <div class="cred-edit-actions">
+            <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
+            <button
+              v-if="!otpSent"
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSendOtp"
+            >
+              {{ loading ? 'Đang gửi...' : 'Gửi mã OTP' }}
+            </button>
+            <button
+              v-else
+              type="button"
+              class="btn-save-sm"
+              :disabled="loading"
+              @click="handleSubmitForm"
+            >
+              {{ loading ? 'Đang lưu...' : 'Xác nhận đổi mật khẩu' }}
+            </button>
+          </div>
+        </div>
       </div>
+
+      <DemoOtpToast
+        :visible="demoToast.visible"
+        :channel="demoToast.channel"
+        :target="demoToast.target"
+        :code="demoToast.code"
+        @close="demoToast.visible = false"
+        @fill="(code) => { otpCode = code; demoToast.visible = false }"
+      />
 
       <!-- Footer -->
       <div class="modal-footer">
@@ -397,6 +663,82 @@ function handleMockAction(field) {
 
 .btn-close-modal:hover {
   background-color: #f1f5f9;
+}
+
+.notice-toast--success {
+  background-color: #ecfdf5;
+  color: #15803d;
+  border-color: #bbf7d0;
+}
+
+.notice-toast--error {
+  background-color: #fff1f2;
+  color: #be123c;
+  border-color: #fecdd3;
+}
+
+.cred-edit-box {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px 14px;
+  margin-top: 8px;
+  background: #f8fafc;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+}
+
+.cred-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid #cbd5e1;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 13.5px;
+  color: #1e293b;
+  background: #ffffff;
+  outline: none;
+}
+
+.cred-input:focus {
+  border-color: #2563eb;
+}
+
+.cred-edit-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 4px;
+}
+
+.btn-cancel-sm {
+  padding: 7px 14px;
+  border: 1px solid #cbd5e1;
+  background: #ffffff;
+  color: #475569;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.btn-save-sm {
+  padding: 7px 14px;
+  border: none;
+  background: #2563eb;
+  color: #ffffff;
+  border-radius: 8px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.btn-save-sm:disabled,
+.btn-cancel-sm:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 </style>
 

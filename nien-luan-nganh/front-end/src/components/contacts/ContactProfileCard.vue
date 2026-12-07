@@ -357,13 +357,14 @@ function onBlock() {
   border-radius: 20px;
   font-size: 12px;
   font-weight: 600;
-  color: #64748b;
+  color: #475569;
   white-space: nowrap;
 }
 
 .status-pill.is-online {
   background-color: #ecfdf5;
-  color: #059669;
+  color: #16a34a;
+  font-weight: 600;
 }
 
 .pill-dot {
@@ -380,8 +381,9 @@ function onBlock() {
 /* Bio */
 .user-bio {
   font-size: 14px;
+  font-weight: 500;
   line-height: 1.6;
-  color: #64748b;
+  color: #475569;
   margin: 18px 0 0 0;
 }
 

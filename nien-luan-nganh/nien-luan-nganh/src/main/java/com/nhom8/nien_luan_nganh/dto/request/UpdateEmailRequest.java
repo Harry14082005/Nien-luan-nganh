@@ -17,4 +17,6 @@ public class UpdateEmailRequest {
     @NotBlank(message = "EMAIL_REQUIRED")
     @Email(message = "EMAIL_INVALID")
     private String email;
+
+    private String otpCode;
 }

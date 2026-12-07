@@ -323,6 +323,7 @@ const reminderClusterAnchorIds = ref(new Set()) // Lưu các anchorId từ phát
 const reminderCoveredIds = ref(new Set()) // Lưu các ID tin nhắn phụ trong cụm Lịch hẹn
 const aiSuggestionCache = new Map() // Cache gợi ý AI theo "POLL:msgId" hoặc "REMINDER:msgId"
 const messageAiIntentCache = new Map() // Cache phân giải intent theo msgId để tránh re-calc khi re-render
+// const messagePollScores = new Map() // Cache điểm intent poll theo msgId
 
 // Quản lý Modal Xem chi tiết bình chọn (được nâng lên cấp ChatView để không bị unmount khi danh sách tin nhắn thay đổi)
 const activeDetailPollId = ref(null)
@@ -564,36 +565,7 @@ const messagePollScores = new Map()
 const shouldShowPollButtonForMessage = (msg) => {
   // Tắt hoàn toàn bắt ý định (intent-detection) khi người dùng tắt gợi ý AI trong Cài đặt
   if (authStore.user?.aiSuggestionsEnabled === false) return false
-  if (!msg || !msg.messageId || !msg.content) return false
-  if (chatStore.activeRoom?.roomType === 'DIRECT') return false // Direct chat không có poll
-
-  const msgId = String(msg.messageId)
-
-  // 1. Kiểm tra điều kiện hợp lệ chung
-  const eligible = isEligibleForPollButton(
-    {
-      type: msg.messageType,
-      revoked: Boolean(msg.isRevoked),
-      createdAt: msg.createdAt ? new Date(msg.createdAt).getTime() : Date.now(),
-      id: msgId,
-    },
-    {
-      usedAsPollSource: usedAsPollSourceSet.value,
-    },
-  )
-  if (!eligible) return false
-
-  // 2. Nếu nằm trong danh sách anchor của cụm hội thoại -> hiện nút
-  if (conversationClusterAnchorIds.value.has(msgId)) {
-    return true
-  }
-
-  // 3. Chấm điểm theo từng tin (cache lại kết quả)
-  if (!messagePollScores.has(msgId)) {
-    const res = scorePoll(msg.content)
-    messagePollScores.set(msgId, res.shouldSuggest)
-  }
-  return messagePollScores.get(msgId)
+  return getResolvedAiIntentForMessage(msg).showPoll
 }
 
 // Bắt cụm hội thoại cho Poll và Lịch hẹn (Reminder) khi danh sách tin nhắn hoặc phòng thay đổi
@@ -709,6 +681,7 @@ const handleSuggestPollFromMessage = async (messageId) => {
 
 /// ---- XỬ LÝ AI CHO LỊCH HẸN (REMINDER) ---- ///
 const shouldShowReminderButtonForMessage = (msg) => {
+  if (authStore.user?.aiSuggestionsEnabled === false) return false
   return getResolvedAiIntentForMessage(msg).showReminder
 }
 

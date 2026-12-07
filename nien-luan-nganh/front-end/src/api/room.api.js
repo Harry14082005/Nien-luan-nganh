@@ -164,6 +164,16 @@ export const leaveRoom = (roomId, newAdminId = null) => {
     .then((res) => res.data?.data ?? res.data)
 }
 
+/**
+ * Giải tán phòng chat nhóm (xóa vĩnh viễn toàn bộ dữ liệu phòng).
+ * @param {string} roomId
+ */
+export const deleteRoom = (roomId) => {
+  return http
+    .delete(`/rooms/${roomId}`)
+    .then((res) => res.data?.data ?? res.data)
+}
+
 // █████████████████████████████████████████████████████████████████████████████
 // PHẦN 3: API CẬP NHẬT THÔNG TIN PHÒNG / NHÓM CHAT (AVATAR & TÊN NHÓM)
 // █████████████████████████████████████████████████████████████████████████████

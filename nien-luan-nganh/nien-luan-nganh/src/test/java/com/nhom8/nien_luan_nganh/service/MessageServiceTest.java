@@ -11,6 +11,7 @@ import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Pageable;
 import com.nhom8.nien_luan_nganh.entity.*;
 import com.nhom8.nien_luan_nganh.enums.MessageType;
+import com.nhom8.nien_luan_nganh.enums.RoomMemberStatus;
 import com.nhom8.nien_luan_nganh.enums.RoomRole;
 import com.nhom8.nien_luan_nganh.enums.RoomType;
 import com.nhom8.nien_luan_nganh.exception.AppException;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -72,6 +74,18 @@ class MessageServiceTest {
     @Mock
     private RoomService roomService;
 
+    @Mock
+    private RateLimiterService rateLimiterService;
+
+    @Mock
+    private ApplicationEventPublisher eventPublisher;
+
+    @Mock
+    private PollRepository pollRepository;
+
+    @Mock
+    private ReminderRepository reminderRepository;
+
     @InjectMocks
     private MessageService messageService;
 
@@ -82,6 +96,8 @@ class MessageServiceTest {
     private User user;
     private Room room;
     private Message message;
+    private RoomMember activeMember;
+    private RoomMember otherActiveMember;
 
     @BeforeEach
     void setUp() {
@@ -89,6 +105,20 @@ class MessageServiceTest {
         otherUserId = UUID.randomUUID();
         roomId = UUID.randomUUID();
         messageId = UUID.randomUUID();
+
+        activeMember = RoomMember.builder()
+                .room(Room.builder().roomId(roomId).roomType(RoomType.GROUP).build())
+                .user(User.builder().userId(userId).username("harry").build())
+                .roomMemberRole(RoomRole.MEMBER)
+                .status(RoomMemberStatus.ACTIVE)
+                .build();
+
+        otherActiveMember = RoomMember.builder()
+                .room(Room.builder().roomId(roomId).roomType(RoomType.GROUP).build())
+                .user(User.builder().userId(otherUserId).username("ron").build())
+                .roomMemberRole(RoomRole.MEMBER)
+                .status(RoomMemberStatus.ACTIVE)
+                .build();
 
         user = User.builder()
                 .userId(userId)
@@ -106,6 +136,7 @@ class MessageServiceTest {
                 .sender(user)
                 .messageType(MessageType.TEXT)
                 .content("Nội dung ban đầu")
+                .createdAt(LocalDateTime.now())
                 .isEdited(false)
                 .isRevoked(false)
                 .build();
@@ -121,7 +152,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         MessageResponse expectedResponse = MessageResponse.builder()
@@ -147,7 +178,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(false);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.empty());
 
         AppException exception = assertThrows(AppException.class, () ->
                 messageService.sendMessage(userId, roomId, request));
@@ -164,7 +195,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -193,7 +224,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(otherUserId)).thenReturn(Optional.of(new User()));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(otherUserId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(otherUserId, roomId)).thenReturn(Optional.of(otherActiveMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -213,7 +244,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -227,7 +258,7 @@ class MessageServiceTest {
     void revokeMessage_BySender_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -254,7 +285,7 @@ class MessageServiceTest {
     void revokeMessage_NotSender_ThrowsException() {
         when(userRepository.findById(otherUserId)).thenReturn(Optional.of(new User()));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(otherUserId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(otherUserId, roomId)).thenReturn(Optional.of(otherActiveMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -269,7 +300,7 @@ class MessageServiceTest {
     void getMessageHistory_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         MessageHistory history = MessageHistory.builder()
@@ -299,7 +330,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -319,7 +350,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
         MessageResponse expectedResponse = MessageResponse.builder()
@@ -343,7 +374,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -357,7 +388,7 @@ class MessageServiceTest {
     void pinMessage_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -382,7 +413,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class, () ->
@@ -400,7 +431,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageRepository.save(any(Message.class))).thenAnswer(invocation -> invocation.getArgument(0));
 
@@ -425,7 +456,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findPinnedMessagesByRoomId(roomId)).thenReturn(List.of(message));
 
         MessageResponse expectedResponse = MessageResponse.builder()
@@ -446,7 +477,7 @@ class MessageServiceTest {
     void reactMessage_NewReaction_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageReactionRepository.findById(any())).thenReturn(Optional.empty());
         when(messageReactionRepository.save(any(MessageReaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -485,7 +516,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageReactionRepository.findById(any())).thenReturn(Optional.of(existingReaction));
         when(messageReactionRepository.save(any(MessageReaction.class))).thenAnswer(invocation -> invocation.getArgument(0));
@@ -520,7 +551,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         com.nhom8.nien_luan_nganh.dto.request.ReactionRequest request =
@@ -540,7 +571,7 @@ class MessageServiceTest {
     void reactMessage_NotMember_ThrowsException() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(false);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.empty());
 
         com.nhom8.nien_luan_nganh.dto.request.ReactionRequest request =
                 com.nhom8.nien_luan_nganh.dto.request.ReactionRequest.builder()
@@ -558,7 +589,7 @@ class MessageServiceTest {
     void removeReaction_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         messageService.removeReaction(userId, roomId, messageId);
@@ -573,7 +604,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class,
@@ -595,7 +626,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
         when(messageReactionRepository.findByMessageIdWithUser(messageId)).thenReturn(List.of(reaction));
 
@@ -622,7 +653,7 @@ class MessageServiceTest {
 
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         AppException exception = assertThrows(AppException.class,
@@ -637,7 +668,7 @@ class MessageServiceTest {
     void getMessages_InitialLoad_WithoutCursor_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
 
         Page<Message> messagePage = new PageImpl<>(List.of(message), PageRequest.of(0, 20), 1);
         when(messageRepository.findByRoom_RoomIdOrderByCreatedAtDesc(eq(roomId), any(Pageable.class)))
@@ -662,7 +693,7 @@ class MessageServiceTest {
     void getMessages_ScrollUp_WithCursor_Success() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.of(message));
 
         Message olderMessage = Message.builder()
@@ -673,10 +704,16 @@ class MessageServiceTest {
                 .createdAt(LocalDateTime.now().minusHours(1))
                 .build();
 
-        // Giả lập còn trang tiếp theo (totalElements = 5)
-        Page<Message> messagePage = new PageImpl<>(List.of(olderMessage), PageRequest.of(0, 1), 5);
-        when(messageRepository.findByRoomIdBefore(eq(roomId), eq(messageId), any(Pageable.class)))
-                .thenReturn(messagePage);
+        // Giả lập trả về 2 tin nhắn (limit=1 -> fetched.size() > 1 => hasMore=true)
+        Message evenOlderMessage = Message.builder()
+                .messageId(UUID.randomUUID())
+                .room(room)
+                .sender(user)
+                .content("Tin nhắn cũ hơn nữa")
+                .createdAt(LocalDateTime.now().minusHours(2))
+                .build();
+        when(messageRepository.findOlderAround(eq(roomId), any(LocalDateTime.class), any(Pageable.class)))
+                .thenReturn(List.of(olderMessage, evenOlderMessage));
 
         MessageResponse expectedResponse = MessageResponse.builder()
                 .messageId(olderMessage.getMessageId())
@@ -697,7 +734,7 @@ class MessageServiceTest {
     void getMessages_CursorNotFound_ThrowsException() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(true);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.of(activeMember));
         when(messageRepository.findById(messageId)).thenReturn(Optional.empty());
 
         AppException exception = assertThrows(AppException.class,
@@ -711,7 +748,7 @@ class MessageServiceTest {
     void getMessages_NotMember_ThrowsException() {
         when(userRepository.findById(userId)).thenReturn(Optional.of(user));
         when(roomRepository.findById(roomId)).thenReturn(Optional.of(room));
-        when(roomMemberRepository.existsByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(false);
+        when(roomMemberRepository.findByRoomMemberId_UserIdAndRoomMemberId_RoomId(userId, roomId)).thenReturn(Optional.empty());
 
         AppException exception = assertThrows(AppException.class,
                 () -> messageService.getMessages(userId, roomId, null, 20));

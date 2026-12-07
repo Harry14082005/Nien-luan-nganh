@@ -17,4 +17,6 @@ public class UpdatePhoneRequest {
     @NotBlank(message = "PHONE_REQUIRED")
     @Pattern(regexp = "^(0|\\+84)\\d{9}$", message = "PHONE_INVALID")
     private String phoneNumber;
+
+    private String otpCode;
 }

@@ -54,7 +54,8 @@ public class CloudinaryService {
                     file.getBytes(),
                     ObjectUtils.asMap(
                             "public_id", publicId,
-                            "folder", "chat_app/avatars",
+                            // Dùng asset_folder để Cloudinary Dynamic Folders tự tạo thư mục trong Media Library
+                            "asset_folder", "chat_app/avatars",
                             "overwrite", true,
                             "resource_type", "image",
                             // Không dùng crop: fill hoặc gravity: face để tránh đè lên góc zoom/kéo thủ công của người dùng trên modal
@@ -89,6 +90,7 @@ public class CloudinaryService {
                     file.getBytes(),
                     ObjectUtils.asMap(
                             "public_id", publicId,
+                            "asset_folder", folder,
                             "resource_type", "image",
                             "transformation", new com.cloudinary.Transformation<>()
                                     .quality("auto").fetchFormat("auto")
@@ -100,6 +102,39 @@ public class CloudinaryService {
             return secureUrl;
         } catch (IOException e) {
             log.error("Lỗi khi upload ảnh tin nhắn lên Cloudinary: {}", e.getMessage(), e);
+            throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
+        }
+    }
+
+    /**
+     * Tải ảnh nền chủ đề (theme) của phòng chat lên Cloudinary:
+     * - Lưu vào thư mục chat_app/themes/{roomId}
+     */
+    public String uploadRoomThemeImage(MultipartFile file, UUID roomId) {
+        if (file == null || file.isEmpty()) {
+            throw new AppException(ErrorCode.INVALID_INPUT);
+        }
+
+        try {
+            String folder = "chat_app/themes/" + roomId;
+            String publicId = folder + "/" + UUID.randomUUID();
+
+            Map<?, ?> uploadResult = cloudinary.uploader().upload(
+                    file.getBytes(),
+                    ObjectUtils.asMap(
+                            "public_id", publicId,
+                            "asset_folder", folder,
+                            "resource_type", "image",
+                            "transformation", new com.cloudinary.Transformation<>()
+                                    .quality("auto").fetchFormat("auto")
+                    )
+            );
+
+            String secureUrl = (String) uploadResult.get("secure_url");
+            log.info("Upload ảnh nền chủ đề Cloudinary thành công: {}", secureUrl);
+            return secureUrl;
+        } catch (IOException e) {
+            log.error("Lỗi khi upload ảnh nền chủ đề lên Cloudinary: {}", e.getMessage(), e);
             throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
         }
     }
@@ -130,6 +165,7 @@ public class CloudinaryService {
                     file.getBytes(),
                     ObjectUtils.asMap(
                             "public_id", publicId,
+                            "asset_folder", folder,
                             "resource_type", "auto",
                             "overwrite", false
                     )

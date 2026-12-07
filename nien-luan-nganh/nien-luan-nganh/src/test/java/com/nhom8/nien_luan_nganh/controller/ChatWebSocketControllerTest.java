@@ -91,7 +91,7 @@ class ChatWebSocketControllerTest {
         chatWebSocketController.sendMessage(payload, principal);
 
         verify(messageService, times(1)).sendMessage(eq(userId), eq(roomId), any(SendMessageRequest.class));
-        verify(messagingTemplate, times(1)).convertAndSend(eq("/topic/room." + roomId), eq(sampleResponse));
+        verifyNoInteractions(messagingTemplate);
     }
 
     @Test

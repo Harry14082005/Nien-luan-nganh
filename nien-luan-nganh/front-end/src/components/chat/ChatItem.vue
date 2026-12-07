@@ -193,14 +193,16 @@ const displayText = computed(() => props.subtitle || props.lastMessage || '')
 .time {
   flex-shrink: 0;
   font-size: 12px;
-  color: #9aa3b5;
+  font-weight: 500;
+  color: #64748b;
 }
 .bottom-row {
   margin-top: 4px;
 }
 .last-message {
   font-size: 13px;
-  color: #8f98ab;
+  font-weight: 500;
+  color: #475569;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;

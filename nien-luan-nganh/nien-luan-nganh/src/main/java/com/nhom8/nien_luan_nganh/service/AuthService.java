@@ -1,12 +1,16 @@
 package com.nhom8.nien_luan_nganh.service;
 
 import com.nhom8.nien_luan_nganh.config.JwtService;
+import com.nhom8.nien_luan_nganh.dto.request.ForgotPasswordRequest;
 import com.nhom8.nien_luan_nganh.dto.request.LoginRequest;
 import com.nhom8.nien_luan_nganh.dto.request.RefreshTokenRequest;
 import com.nhom8.nien_luan_nganh.dto.request.RegisterRequest;
+import com.nhom8.nien_luan_nganh.dto.request.SendOtpRequest;
 import com.nhom8.nien_luan_nganh.dto.response.AuthResponse;
+import com.nhom8.nien_luan_nganh.dto.response.SendOtpResponse;
 import com.nhom8.nien_luan_nganh.dto.response.UserResponse;
 import com.nhom8.nien_luan_nganh.entity.User;
+import com.nhom8.nien_luan_nganh.enums.OtpPurpose;
 import com.nhom8.nien_luan_nganh.enums.UserRole;
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
@@ -43,6 +47,71 @@ public class AuthService {
 
     @Autowired
     private UserMapper userMapper;
+
+    @Autowired(required = false)
+    private OtpService otpService;
+
+    /**
+     * Gửi mã OTP xác thực cho Đăng ký hoặc Quên mật khẩu.
+     */
+    public SendOtpResponse sendAuthOtp(SendOtpRequest request) {
+        if (request.getPurpose() != OtpPurpose.REGISTER && request.getPurpose() != OtpPurpose.FORGOT_PASSWORD) {
+            throw new AppException(ErrorCode.INVALID_INPUT);
+        }
+        if (request.getIdentifier() == null || request.getIdentifier().isBlank()) {
+            throw new AppException(ErrorCode.IDENTIFIER_REQUIRED);
+        }
+
+        String identifier = request.getIdentifier().trim();
+        // Nữa cải tiến với số quốc tế nữa
+        boolean isEmail = identifier.matches("^[A-Za-z0-9+_.-]+@(.+)$");
+        boolean isPhone = identifier.matches("^(0|\\+84)\\d{9}$");
+        if (!isEmail && !isPhone) {
+            throw new AppException(ErrorCode.IDENTIFIER_INVALID);
+        }
+
+        if (request.getPurpose() == OtpPurpose.REGISTER) {
+            if (isEmail && userRepository.existsByEmail(identifier)) {
+                throw new AppException(ErrorCode.EMAIL_EXISTED);
+            }
+            if (isPhone && userRepository.existsByPhoneNumber(identifier)) {
+                throw new AppException(ErrorCode.PHONE_NUMBER_EXISTED);
+            }
+        } else {
+            User user = userRepository.findByEmailOrPhoneNumber(identifier)
+                    .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+            if (Boolean.TRUE.equals(user.getIsBanned())) {
+                throw new AppException(ErrorCode.USER_BANNED);
+            }
+        }
+
+        return otpService.sendOtp(request.getPurpose(), identifier);
+    }
+
+    /**
+     * Đặt lại mật khẩu khi quên mật khẩu (xác thực qua OTP).
+     */
+    @Transactional
+    public void forgotPassword(ForgotPasswordRequest request) {
+        if (!request.getNewPassword().equals(request.getConfirmPassword())) {
+            throw new AppException(ErrorCode.PASSWORD_NOT_MATCH);
+        }
+
+        String identifier = request.getIdentifier().trim();
+        User user = userRepository.findByEmailOrPhoneNumber(identifier)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        if (Boolean.TRUE.equals(user.getIsBanned())) {
+            throw new AppException(ErrorCode.USER_BANNED);
+        }
+
+        if (otpService != null) {
+            otpService.verifyOtp(OtpPurpose.FORGOT_PASSWORD, identifier, request.getOtpCode());
+        }
+
+        user.setPassword(passwordEncoder.encode(request.getNewPassword()));
+        userRepository.save(user);
+        log.info("Đặt lại mật khẩu qua OTP thành công cho userId={}", user.getUserId());
+    }
 
     /**
      * Nghiệp vụ 1: Đăng ký tài khoản người dùng mới.
@@ -88,6 +157,11 @@ public class AuthService {
                 throw new AppException(ErrorCode.PHONE_NUMBER_EXISTED);
             }
             phoneNumber = identifier;
+        }
+
+        // Xác thực OTP nếu dịch vụ OTP được kích hoạt
+        if (otpService != null) {
+            otpService.verifyOtp(OtpPurpose.REGISTER, identifier, request.getOtpCode());
         }
 
         // 3. Mã hóa mật khẩu người dùng bằng BCrypt

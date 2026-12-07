@@ -20,4 +20,6 @@ public class ChangePasswordRequest {
 
     @NotBlank(message = "CONFIRM_PASSWORD_REQUIRED")
     private String confirmNewPassword;
+
+    private String otpCode;
 }

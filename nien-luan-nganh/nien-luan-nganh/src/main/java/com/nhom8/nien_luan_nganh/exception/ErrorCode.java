@@ -36,6 +36,12 @@ public enum ErrorCode {
         IDENTIFIER_INVALID(1028, "Email hoặc số điện thoại không đúng định dạng", HttpStatus.BAD_REQUEST),
         OLD_PASSWORD_INCORRECT(1029, "Mật khẩu hiện tại không chính xác", HttpStatus.BAD_REQUEST),
 
+        // -- Phân hệ Xác thực OTP ---
+        OTP_REQUIRED(1037, "Vui lòng nhập mã xác thực OTP", HttpStatus.BAD_REQUEST),
+        OTP_INVALID(1038, "Mã OTP không chính xác", HttpStatus.BAD_REQUEST),
+        OTP_EXPIRED(1039, "Mã OTP đã hết hạn hoặc chưa được gửi", HttpStatus.BAD_REQUEST),
+        OTP_TOO_MANY_ATTEMPTS(1040, "Bạn đã nhập sai OTP quá nhiều lần, vui lòng gửi lại mã mới", HttpStatus.BAD_REQUEST),
+
         // --- Phân hệ Phòng chat & Thành viên (1030 - 1049) ---
         ROOM_NOT_FOUND(1030, "Phòng chat không tồn tại", HttpStatus.NOT_FOUND),
         NOT_ROOM_MEMBER(1031, "Bạn không phải là thành viên trong phòng chat này", HttpStatus.FORBIDDEN),

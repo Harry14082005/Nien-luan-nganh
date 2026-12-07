@@ -208,8 +208,11 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
         List<Object[]> countUnreadMessagesByRoomIds(@Param("roomIds") List<UUID> roomIds,
                         @Param("userId") UUID userId);
 
-        // xoá tất cả rìa rìa liên quan tới tin nhắn khi 1 nhóm bị xoá
+        // Lấy danh sách tin nhắn của phòng để thu thập file đính kèm và xóa theo cascade khi giải tán nhóm
+        List<Message> findByRoom_RoomId(UUID roomId);
+
+        // Gỡ liên kết self-reference replied_message_id trước khi xóa tin nhắn để tránh lỗi khóa ngoại MySQL
         @Modifying
-        @Query("delete from Message m where m.room.roomId = :roomId")
-        void deleteAllByRoomId(@Param("roomId") UUID roomId);
+        @Query("UPDATE Message m SET m.repliedMessage = null WHERE m.room.roomId = :roomId AND m.repliedMessage IS NOT NULL")
+        void clearRepliedMessagesByRoomId(@Param("roomId") UUID roomId);
 }

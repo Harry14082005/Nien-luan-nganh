@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed } from 'vue'
 import { FontAwesomeIcon } from '@fortawesome/vue-fontawesome'
 import { useNotificationStore } from '@/stores/notification'
@@ -493,7 +493,7 @@ const handleScroll = (e) => {
 .item-avatar-initials {
   width: 42px;
   height: 42px;
-  border-radius: 50%;
+  border-radius: 37%;
   background: linear-gradient(135deg, #3b82f6, #6366f1);
   color: #ffffff;
   display: flex;

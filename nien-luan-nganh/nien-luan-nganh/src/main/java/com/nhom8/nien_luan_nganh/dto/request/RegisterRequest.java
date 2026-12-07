@@ -29,4 +29,6 @@ public class RegisterRequest {
     private String gender;
 
     private String preferredLanguage;
+
+    private String otpCode;
 }

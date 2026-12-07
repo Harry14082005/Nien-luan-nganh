@@ -1,11 +1,13 @@
-﻿<script setup>
-import { ref, onMounted } from 'vue'
+<script setup>
+import { ref, onUnmounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { useAuthStore } from '@/stores/auth'
+import { sendAuthOtp, forgotPassword } from '@/api/auth.api'
 
 window.__isBannedHandling = false
 
 import AuthSidebar from '@/components/common/AuthSidebar.vue'
+import DemoOtpToast from '@/components/common/DemoOtpToast.vue'
 import IconMail from '@/components/icons/IconMail.vue'
 import IconLock from '@/components/icons/IconLock.vue'
 import IconEye from '@/components/icons/IconEye.vue'
@@ -62,6 +64,111 @@ function goToRegister() {
     router.push('/register')
   }, 180)
 }
+
+// Quên mật khẩu (OTP qua Email SMTP hoặc SMS Demo)
+const showForgotModal = ref(false)
+const forgotStep = ref(1)
+const forgotIdentifier = ref('')
+const forgotOtpCode = ref('')
+const forgotNewPassword = ref('')
+const forgotConfirmPassword = ref('')
+const forgotError = ref('')
+const forgotSuccess = ref('')
+const forgotLoading = ref(false)
+const forgotMaskedTarget = ref('')
+const forgotResendSec = ref(0)
+let forgotTimer = null
+
+const demoToast = ref({ visible: false, channel: 'SMS_DEMO', target: '', code: '' })
+
+function openForgotModal() {
+  forgotStep.value = 1
+  forgotIdentifier.value = emailOrPhone.value.trim()
+  forgotOtpCode.value = ''
+  forgotNewPassword.value = ''
+  forgotConfirmPassword.value = ''
+  forgotError.value = ''
+  forgotSuccess.value = ''
+  showForgotModal.value = true
+}
+
+function startForgotTimer() {
+  if (forgotTimer) clearInterval(forgotTimer)
+  forgotResendSec.value = 30
+  forgotTimer = setInterval(() => {
+    forgotResendSec.value--
+    if (forgotResendSec.value <= 0) {
+      clearInterval(forgotTimer)
+      forgotTimer = null
+    }
+  }, 1000)
+}
+
+async function handleSendForgotOtp() {
+  forgotError.value = ''
+  const target = forgotIdentifier.value.trim()
+  if (!target) {
+    forgotError.value = 'Vui lòng nhập Email hoặc Số điện thoại'
+    return
+  }
+  forgotLoading.value = true
+  try {
+    const res = await sendAuthOtp(target, 'FORGOT_PASSWORD')
+    forgotMaskedTarget.value = res?.maskedTarget || target
+    forgotStep.value = 2
+    startForgotTimer()
+    if (res?.demoOtp) {
+      demoToast.value = {
+        visible: true,
+        channel: res.channel || 'SMS_DEMO',
+        target: res.maskedTarget || target,
+        code: res.demoOtp,
+      }
+    }
+  } catch (err) {
+    forgotError.value = err.response?.data?.message || 'Không thể gửi mã OTP'
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
+async function handleResetPassword() {
+  forgotError.value = ''
+  if (!forgotOtpCode.value.trim()) {
+    forgotError.value = 'Vui lòng nhập mã OTP'
+    return
+  }
+  if (forgotNewPassword.value.length < 6) {
+    forgotError.value = 'Mật khẩu mới phải từ 6 ký tự trở lên'
+    return
+  }
+  if (forgotNewPassword.value !== forgotConfirmPassword.value) {
+    forgotError.value = 'Mật khẩu xác nhận không khớp'
+    return
+  }
+  forgotLoading.value = true
+  try {
+    await forgotPassword({
+      identifier: forgotIdentifier.value.trim(),
+      otpCode: forgotOtpCode.value.trim(),
+      newPassword: forgotNewPassword.value,
+      confirmPassword: forgotConfirmPassword.value,
+    })
+    demoToast.value.visible = false
+    forgotSuccess.value = 'Đặt lại mật khẩu thành công! Bạn có thể đăng nhập bằng mật khẩu mới.'
+    setTimeout(() => {
+      showForgotModal.value = false
+    }, 1500)
+  } catch (err) {
+    forgotError.value = err.response?.data?.message || 'Không thể đặt lại mật khẩu'
+  } finally {
+    forgotLoading.value = false
+  }
+}
+
+onUnmounted(() => {
+  if (forgotTimer) clearInterval(forgotTimer)
+})
 </script>
 
 <template>
@@ -118,7 +225,7 @@ function goToRegister() {
               <input id="login-remember" type="checkbox" v-model="rememberMe" />
               <span>Ghi nhớ đăng nhập</span>
             </label>
-            <a href="#" class="forgot-link">Quên mật khẩu?</a>
+            <a href="#" class="forgot-link" @click.prevent="openForgotModal">Quên mật khẩu?</a>
           </div>
 
           <button id="login-submit" type="submit" class="btn-primary" :disabled="loading">
@@ -133,6 +240,94 @@ function goToRegister() {
         </p>
       </div>
     </main>
+
+    <!-- Modal Quên mật khẩu -->
+    <div v-if="showForgotModal" class="forgot-backdrop" @click.self="showForgotModal = false">
+      <div class="forgot-modal">
+        <div class="forgot-modal-header">
+          <h3>Quên mật khẩu</h3>
+          <button type="button" class="forgot-close" @click="showForgotModal = false">✕</button>
+        </div>
+
+        <p v-if="forgotSuccess" class="forgot-success">{{ forgotSuccess }}</p>
+        <template v-else>
+          <div v-if="forgotStep === 1" class="forgot-body">
+            <p class="forgot-desc">Nhập Email hoặc Số điện thoại đã đăng ký để nhận mã xác thực OTP.</p>
+            <input
+              v-model="forgotIdentifier"
+              type="text"
+              class="auth-input forgot-input"
+              placeholder="Email hoặc số điện thoại"
+            />
+            <p v-if="forgotError" class="form-error">{{ forgotError }}</p>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="forgotLoading"
+              @click="handleSendForgotOtp"
+            >
+              {{ forgotLoading ? 'Đang gửi OTP...' : 'Gửi mã OTP' }}
+            </button>
+          </div>
+
+          <div v-else class="forgot-body">
+            <p class="forgot-desc">
+              Mã OTP đã gửi tới <strong>{{ forgotMaskedTarget }}</strong>.
+            </p>
+            <input
+              v-model="forgotOtpCode"
+              type="text"
+              maxlength="6"
+              class="auth-input forgot-input"
+              placeholder="Nhập 6 chữ số OTP"
+            />
+            <input
+              v-model="forgotNewPassword"
+              type="password"
+              class="auth-input forgot-input"
+              placeholder="Mật khẩu mới (tối thiểu 6 ký tự)"
+            />
+            <input
+              v-model="forgotConfirmPassword"
+              type="password"
+              class="auth-input forgot-input"
+              placeholder="Xác nhận mật khẩu mới"
+            />
+            <div class="forgot-links-row">
+              <button type="button" class="forgot-text-btn" @click="forgotStep = 1; forgotError = ''">
+                ← Đổi Email/SĐT
+              </button>
+              <button
+                type="button"
+                class="forgot-text-btn"
+                :disabled="forgotResendSec > 0 || forgotLoading"
+                @click="handleSendForgotOtp"
+              >
+                {{ forgotResendSec > 0 ? `Gửi lại (${forgotResendSec}s)` : 'Gửi lại OTP' }}
+              </button>
+            </div>
+            <p v-if="forgotError" class="form-error">{{ forgotError }}</p>
+            <button
+              type="button"
+              class="btn-primary"
+              :disabled="forgotLoading"
+              @click="handleResetPassword"
+            >
+              {{ forgotLoading ? 'Đang xử lý...' : 'Đặt lại mật khẩu' }}
+            </button>
+          </div>
+        </template>
+      </div>
+    </div>
+
+    <DemoOtpToast
+      :visible="demoToast.visible"
+      :channel="demoToast.channel"
+      :target="demoToast.target"
+      :code="demoToast.code"
+      @close="demoToast.visible = false"
+      @fill="(code) => { forgotOtpCode = code; demoToast.visible = false }"
+    />
   </div>
 </template>
 
@@ -419,5 +614,96 @@ function goToRegister() {
 .auth-form.is-morphing {
   opacity: 0.35;
   transform: scale(0.985);
+}
+
+.forgot-backdrop {
+  position: fixed;
+  inset: 0;
+  background: rgba(15, 23, 42, 0.5);
+  backdrop-filter: blur(4px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 9999;
+  padding: 16px;
+}
+
+.forgot-modal {
+  width: 100%;
+  max-width: 400px;
+  background: #ffffff;
+  border-radius: 16px;
+  padding: 22px 24px;
+  box-shadow: 0 20px 50px rgba(15, 23, 42, 0.2);
+}
+
+.forgot-modal-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 12px;
+}
+
+.forgot-modal-header h3 {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: #1e293b;
+}
+
+.forgot-close {
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  color: #64748b;
+  cursor: pointer;
+}
+
+.forgot-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.forgot-desc {
+  margin: 0;
+  font-size: 13.5px;
+  color: #475569;
+  line-height: 1.5;
+}
+
+.forgot-input {
+  padding-left: 14px !important;
+}
+
+.forgot-links-row {
+  display: flex;
+  justify-content: space-between;
+}
+
+.forgot-text-btn {
+  border: none;
+  background: transparent;
+  color: #2563eb;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0;
+}
+
+.forgot-text-btn:disabled {
+  color: #94a3b8;
+  cursor: not-allowed;
+}
+
+.forgot-success {
+  margin: 8px 0 0;
+  padding: 12px;
+  border-radius: 10px;
+  background: #ecfdf5;
+  color: #15803d;
+  font-size: 13.5px;
+  font-weight: 600;
 }
 </style>

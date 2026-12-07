@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { computed } from 'vue'
 import UserAvatar from '@/components/common/UserAvatar.vue'
 import { resolveFileUrl } from '@/api/storage.api'
@@ -71,7 +71,7 @@ const getInitials = (name) => {
     <div class="info-group">
         <div class="RoomName">{{ RoomName }}</div>
         <div class="status-wrap">
-            <span class="StatusRoom">{{ StatusRoom }}</span>
+            <span class="StatusRoom" :class="{ 'is-online-text': isUserOnline }">{{ StatusRoom }}</span>
             <span v-if="isUserOnline" class="online-dot" title="Đang trực tuyến"></span>
         </div>
     </div>
@@ -179,8 +179,13 @@ const getInitials = (name) => {
 }
 .StatusRoom{
     font-size:14px;
-    color: var(--chat-header-subtext, #64748b);
+    font-weight: 500;
+    color: var(--chat-header-subtext, #475569);
     transition: color 0.25s ease;
+}
+.StatusRoom.is-online-text{
+    color: #16a34a;
+    font-weight: 600;
 }
 .online-dot {
     width: 10px;

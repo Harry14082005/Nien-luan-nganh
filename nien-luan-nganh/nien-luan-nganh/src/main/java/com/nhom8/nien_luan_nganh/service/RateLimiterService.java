@@ -2,7 +2,9 @@ package com.nhom8.nien_luan_nganh.service;
 
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
+import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
 
 import java.util.ArrayDeque;
@@ -18,6 +20,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * Các ngưỡng có thể điều chỉnh qua application.properties (app.rate-limit.*).
  */
 @Service
+@Slf4j
 public class RateLimiterService {
 
     @Value("${app.rate-limit.window-seconds:60}")
@@ -77,6 +80,34 @@ public class RateLimiterService {
             }
 
             timestamps.addLast(now);
+        }
+    }
+
+    /**
+     * Dọn dẹp các bucket đã hết hạn trên RAM định kỳ mỗi 5 phút (300_000 ms) để tránh phình bộ nhớ.
+     */
+    @Scheduled(fixedRate = 300_000)
+    public void cleanupExpiredBuckets() {
+        long now = System.currentTimeMillis();
+        long windowMs = Math.max(windowSeconds, 1L) * 1000L;
+        int removed = 0;
+
+        for (Map.Entry<String, Deque<Long>> entry : requestTimestamps.entrySet()) {
+            Deque<Long> timestamps = entry.getValue();
+            boolean shouldRemove;
+            synchronized (timestamps) {
+                while (!timestamps.isEmpty() && now - timestamps.peekFirst() >= windowMs) {
+                    timestamps.pollFirst();
+                }
+                shouldRemove = timestamps.isEmpty();
+            }
+            if (shouldRemove && requestTimestamps.remove(entry.getKey(), timestamps)) {
+                removed++;
+            }
+        }
+
+        if (removed > 0) {
+            log.debug("RateLimiterService đã dọn {} bucket hết hạn trên RAM", removed);
         }
     }
 }

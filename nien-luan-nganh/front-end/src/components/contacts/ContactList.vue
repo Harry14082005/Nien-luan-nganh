@@ -1,4 +1,4 @@
-﻿<script setup>
+<script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import ChatItem from '@/components/chat/ChatItem.vue'
 import SearchBar from '@/components/common/SearchBar.vue'
@@ -262,6 +262,7 @@ const filteredContacts = computed(() => {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  min-height: 36px;
 }
 
 .left-title {
@@ -273,6 +274,7 @@ const filteredContacts = computed(() => {
 .page-title {
   font-size: 26px;
   font-weight: 700;
+  line-height: 1.25;
   color: #1e293b;
   margin: 0;
 }
