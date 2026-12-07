@@ -2185,6 +2185,7 @@ onUnmounted(() => {
 .message-ai-action-btn {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   font-family: 'Quicksand', sans-serif;
   font-size: 12px;
@@ -2193,6 +2194,8 @@ onUnmounted(() => {
   padding: 2px 0;
   transition: opacity 0.2s ease, color 0.2s ease;
   width: fit-content;
+  margin-left: auto;
+  margin-right: auto;
   user-select: none;
 }
 
@@ -2211,7 +2214,8 @@ onUnmounted(() => {
 .message--SendTo .message-ai-action-btn {
   color: #ffffff;
   opacity: 0.75;
-  margin-left: auto; /* Căn sang phải cho hợp với tin nhắn của mình */
+  margin-left: auto;
+  margin-right: auto;
 }
 
 .message--SendTo .message-ai-action-btn:hover {

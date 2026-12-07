@@ -337,6 +337,11 @@ export const deleteAdminUser = async (userId) => {
   return res.data?.data ?? res.data
 }
 
+export const resetAdminUserPassword = async (userId) => {
+  const res = await http.post(`/admin/users/${userId}/reset-password`)
+  return res.data?.data ?? res.data
+}
+
 /** 11. Trạng thái dịch vụ (Cấu hình) */
 export const getServicesStatus = async () => {
   try {
@@ -422,4 +427,30 @@ export const getActivityLogs = async (filterAdmin = '') => {
     console.warn('Lỗi tải nhật ký hoạt động từ backend:', err)
     return []
   }
+}
+
+/** 17. Kiểm tra kết nối dịch vụ tích hợp (Groq, Cloudinary, SMTP, JWT) */
+export const testAdminIntegration = async (service) => {
+  const res = await http.post('/admin/integrations/test', null, {
+    params: { service },
+  })
+  return res.data?.data ?? res.data
+}
+
+/** 18. Thống kê sử dụng AI & Chi phí Groq */
+export const getAiUsageOverview = async (range = 'today') => {
+  const res = await http.get('/admin/ai/usage', { params: { range } })
+  return res.data?.data ?? res.data
+}
+
+/** 19. Cập nhật cấu hình hạn mức & ngân sách AI */
+export const updateAiQuotaConfig = async (payload) => {
+  const res = await http.put('/admin/ai/config', payload)
+  return res.data?.data ?? res.data
+}
+
+/** 20. Khóa / Mở khóa hoặc đặt hạn mức riêng AI cho người dùng */
+export const updateUserAiQuota = async (userId, payload) => {
+  const res = await http.put(`/admin/ai/users/${userId}`, payload)
+  return res.data?.data ?? res.data
 }

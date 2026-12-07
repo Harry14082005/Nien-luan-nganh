@@ -29,6 +29,11 @@ public class NienLuanNganhApplication {
 			} catch (Exception ignored) {
 				// Bỏ qua nếu bảng chưa tồn tại hoặc đã là TEXT
 			}
+			try {
+				jdbcTemplate.execute("ALTER TABLE rooms MODIFY COLUMN room_type VARCHAR(20) NOT NULL");
+			} catch (Exception ignored) {
+				// Bỏ qua nếu bảng chưa tồn tại hoặc đã là VARCHAR
+			}
 		};
 	}
 

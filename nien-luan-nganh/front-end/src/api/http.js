@@ -19,9 +19,24 @@ http.interceptors.response.use(
       config?.url?.includes("/auth/refresh") ||
       config?.url?.includes("/auth/register");
 
+    // Xử lý lỗi khóa / vượt hạn mức AI (1060: bị khóa AI, 1061: hết hạn mức ngày, 1062: hết ngân sách hệ thống)
+    const errCode = Number(response?.data?.code);
+    if ([1060, 1061, 1062].includes(errCode)) {
+      const msg = response?.data?.message || "Bạn không thể sử dụng tính năng AI lúc này";
+      try {
+        const { useNotificationStore } = await import("@/stores/notification");
+        const notificationStore = useNotificationStore();
+        notificationStore.showSystemToast("Hạn mức AI", msg);
+      } catch {
+        // Fallback nếu store chưa khởi tạo
+      }
+      return Promise.reject(err);
+    }
+
     // 1. Xử lý tức thì khi tài khoản bị Admin khóa (403 USER_BANNED)
     if (
       response?.status === 403 &&
+      ![1060, 1061, 1062].includes(errCode) &&
       (response?.data?.code === 1015 ||
         String(response?.data?.message || "").toLowerCase().includes("khóa") ||
         String(response?.data || "").includes("USER_BANNED"))

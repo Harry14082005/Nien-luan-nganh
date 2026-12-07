@@ -91,7 +91,7 @@ export function toContact(friendship) {
     friendshipId: friendship.friendshipId,
     name: u.username,
     username: u.username,
-    role: u.email || u.phoneNumber || '', // API không có chức danh nghề nghiệp
+    role: [u.phoneNumber, u.email].filter(Boolean).join(' - ') || '', // API không có chức danh nghề nghiệp
     avatar: resolveFileUrl(u.avatarUrl || ''),
     online,
     statusText: online ? 'Đang hoạt động' : formatLastSeen(u.lastSeenAt),

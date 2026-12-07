@@ -30,6 +30,13 @@ export const createDirectRoom = (userId) => {
 }
 
 /**
+ * Lấy hoặc tạo phòng Ghi chú cá nhân (SELF) của chính người dùng hiện tại.
+ */
+export const getOrCreateSelfRoom = () => {
+  return http.post('/rooms/self').then((res) => res.data?.data ?? res.data)
+}
+
+/**
  * Tạo nhóm chat mới (GROUP).
  * Backend: POST /api/v1/rooms/group — Body: { roomName, roomAvatarURL, memberIds }
  * @param {Object} body { roomName: string, roomAvatarURL?: string, memberIds: string[] }

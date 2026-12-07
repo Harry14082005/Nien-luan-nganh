@@ -124,7 +124,6 @@ async function processQueue() {
 export function enqueueAutoTranslate({ messageId, content, targetLang = 'vi' }) {
   if (!messageId || queuedIds.has(messageId)) return
   if (Date.now() < cooldownUntil) return
-  if (typeof document !== 'undefined' && document.hidden) return
   if (hasCachedTranslation(messageId, targetLang)) return
   if (!shouldAutoTranslate(content, targetLang)) return
 

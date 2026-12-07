@@ -1656,10 +1656,10 @@ const currentMediaTab = ref('IMAGE'); // 'IMAGE' | 'VIDEO' | 'FILE'
 const isMembersExpanded = ref(true);
 const isGroupOptionsExpanded = ref(false);
 const isThemesExpanded = ref(false);
-// [RESPONSIVE] Mặc định đóng Bình chọn và Lịch hẹn trên điện thoại (<= 767px) cho gọn
-const isDesktopInit = typeof window === 'undefined' || window.innerWidth > 767;
-const isRemindersExpanded = ref(isDesktopInit);
-const isPollsExpanded = ref(isDesktopInit);
+// [RESPONSIVE] Mặc định đóng Bình chọn và Lịch hẹn; trên máy tính chỉ tự mở khi phòng có dữ liệu
+const isDesktopView = () => typeof window === 'undefined' || window.innerWidth > 767;
+const isRemindersExpanded = ref(false);
+const isPollsExpanded = ref(false);
 const isMediaExpanded = ref(true);
 
 // State tìm kiếm thành viên trong Sub-view
@@ -1962,6 +1962,22 @@ const handleSidebarCancelReminder = async (rem) => {
 const allPollsList = computed(() => {
   return chatStore.roomPolls || [];
 });
+
+watch(
+  [() => props.room?.roomId, () => allPollsList.value.length],
+  ([, len]) => {
+    isPollsExpanded.value = isDesktopView() && len > 0;
+  },
+  { immediate: true }
+);
+
+watch(
+  [() => props.room?.roomId, () => upcomingRemindersList.value.length],
+  ([, len]) => {
+    isRemindersExpanded.value = isDesktopView() && len > 0;
+  },
+  { immediate: true }
+);
 
 const activePollsList = computed(() => {
   return chatStore.activeRoomPolls || [];

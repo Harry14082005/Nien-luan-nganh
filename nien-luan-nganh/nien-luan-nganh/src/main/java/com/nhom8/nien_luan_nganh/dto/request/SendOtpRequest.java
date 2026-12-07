@@ -10,4 +10,6 @@ public class SendOtpRequest {
 
     @NotNull(message = "INVALID_INPUT")
     private OtpPurpose purpose;
+
+    private String oldPassword;
 }

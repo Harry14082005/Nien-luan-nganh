@@ -56,10 +56,11 @@ const filteredReminders = computed(() => {
     ENDED: 3,     // Đã kết thúc
   }
 
-  // 2. Lấy danh sách theo bộ lọc
+  // 2. Lấy danh sách theo bộ lọc (loại bỏ các lịch hẹn đã kết thúc)
+  const activeReminders = reminders.value.filter((r) => getEventState(r) !== 'ENDED')
   const list = currentFilter.value === 'ALL'
-    ? [...reminders.value]
-    : reminders.value.filter((r) => getEventState(r) === currentFilter.value)
+    ? activeReminders
+    : activeReminders.filter((r) => getEventState(r) === currentFilter.value)
 
   // 3. Sắp xếp danh sách
   return list.sort((a, b) => {
@@ -81,10 +82,9 @@ const filteredReminders = computed(() => {
   })
 })
 
-const countAll = computed(() => reminders.value.length)
+const countAll = computed(() => reminders.value.filter((r) => getEventState(r) !== 'ENDED').length)
 const countUpcoming = computed(() => reminders.value.filter((r) => getEventState(r) === 'UPCOMING').length)
 const countHappening = computed(() => reminders.value.filter((r) => getEventState(r) === 'HAPPENING').length)
-const countEnded = computed(() => reminders.value.filter((r) => getEventState(r) === 'ENDED').length)
 
 function formatDateTime(isoString) {
   if (!isoString) return ''
@@ -182,7 +182,6 @@ function goToChatWithReminder(item) {
         </div>
         <div>
           <h2 class="list-title">Lịch hẹn trong các nhóm</h2>
-          <p class="list-subtitle">Tổng hợp tất cả các lịch hẹn và nhắc nhở từ các nhóm chat của bạn</p>
         </div>
       </div>
 
@@ -212,14 +211,6 @@ function goToChatWithReminder(item) {
             @click="currentFilter = 'HAPPENING'"
           >
             Đang diễn ra ({{ countHappening }})
-          </button>
-          <button
-            type="button"
-            class="filter-pill"
-            :class="{ active: currentFilter === 'ENDED' }"
-            @click="currentFilter = 'ENDED'"
-          >
-            Đã kết thúc ({{ countEnded }})
           </button>
         </div>
       </div>
@@ -490,6 +481,26 @@ function goToChatWithReminder(item) {
 .filter-pill.active {
   background: #2D74A8;
   color: #ffffff;
+}
+
+@media (max-width: 1024px) {
+  .header-actions {
+    width: 100%;
+  }
+
+  .filter-pills {
+    width: 100%;
+    box-sizing: border-box;
+    flex-wrap: nowrap;
+  }
+
+  .filter-pill {
+    flex: 1;
+    text-align: center;
+    padding: 7px 6px;
+    font-size: 12px;
+    white-space: nowrap;
+  }
 }
 
 /* State boxes */

@@ -89,12 +89,13 @@ watch(
     return msgs?.length ? msgs[msgs.length - 1] : null
   },
   (latestMsg, prevMsg) => {
-    if (!latestMsg || !prevMsg || latestMsg.messageId === prevMsg.messageId) return
+    if (!latestMsg || (prevMsg && latestMsg.messageId === prevMsg.messageId)) return
     if (!authStore.user?.autoTranslate) return
     if (latestMsg.messageId === lastAutoTranslatedMsgId.value) return
     if (latestMsg.messageType && latestMsg.messageType !== 'TEXT') return
     if (latestMsg.isRevoked) return
-    if (String(latestMsg.sender?.userId) === String(authStore.user?.userId)) return
+    const senderId = latestMsg.sender?.userId ?? latestMsg.senderId
+    if (senderId && String(senderId) === String(authStore.user?.userId)) return
 
     lastAutoTranslatedMsgId.value = latestMsg.messageId
     enqueueAutoTranslate({
@@ -975,6 +976,9 @@ const formatPresenceStatus = (room) => {
   if (!room) return ''
   if (room.roomType === 'GROUP') {
     return 'Nhóm trò chuyện'
+  }
+  if (room.roomType === 'SELF') {
+    return 'Ghi chú cá nhân'
   }
   if (room.isOnline) {
     return 'Đang hoạt động'
@@ -2397,9 +2401,9 @@ watch(
       <div v-else class="chat-empty-area">
         <div class="chat-empty-card">
           <div class="empty-icon-bubble">
-            <font-awesome-icon icon="comment" class="empty-comment-icon" />
+            <img src="/logo/feam_logo.png" alt="Feam" class="empty-logo-img" />
           </div>
-          <h2 class="empty-title">Chào mừng đến với BlueSpace!</h2>
+          <h2 class="empty-title">Chào mừng đến với Feam!</h2>
           <p class="empty-desc">
             Chọn một cuộc trò chuyện từ danh sách bên trái hoặc bấm nút <strong>+</strong> để bắt đầu trò chuyện mới.
           </p>
@@ -3146,6 +3150,13 @@ watch(
   border-radius: 24px;
   box-shadow: 0 4px 24px rgba(0, 0, 0, 0.04);
   border: 1px solid #eef2f6;
+}
+
+.empty-logo-img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: inherit;
 }
 
 .empty-icon-bubble {

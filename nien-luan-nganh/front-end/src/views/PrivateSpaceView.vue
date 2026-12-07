@@ -1176,7 +1176,7 @@ onMounted(async () => {
   }
 
   .main-body-scroll {
-    padding: 12px;
+    padding: 12px 12px 84px;
   }
 
   /* [RESPONSIVE] Tối ưu Tab Tổng quan trên Mobile (<= 767px) */

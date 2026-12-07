@@ -81,6 +81,35 @@ public class AdminController {
         return ApiResponse.message("Xóa người dùng thành công");
     }
 
+    @PostMapping("/users/{userId}/reset-password")
+    public ApiResponse<java.util.Map<String, Object>> resetUserPassword(@PathVariable UUID userId) {
+        return ApiResponse.success(adminService.resetUserPassword(userId), "Khôi phục mật khẩu thành công");
+    }
+
+    @PostMapping("/integrations/test")
+    public ApiResponse<java.util.Map<String, Object>> testIntegration(@RequestParam String service) {
+        return ApiResponse.success(adminService.testIntegration(service), "Kiểm tra dịch vụ hoàn tất");
+    }
+
+    @GetMapping("/ai/usage")
+    public ApiResponse<java.util.Map<String, Object>> getAiUsageOverview(
+            @RequestParam(defaultValue = "today") String range) {
+        return ApiResponse.success(adminService.getAiUsageOverview(range), "Lấy thống kê AI thành công");
+    }
+
+    @PutMapping("/ai/config")
+    public ApiResponse<java.util.Map<String, Object>> updateAiQuotaConfig(
+            @RequestBody java.util.Map<String, Object> body) {
+        return ApiResponse.success(adminService.updateAiQuotaConfig(body), "Cập nhật cấu hình quota AI thành công");
+    }
+
+    @PutMapping("/ai/users/{userId}")
+    public ApiResponse<java.util.Map<String, Object>> updateUserAiQuota(
+            @PathVariable UUID userId,
+            @RequestBody java.util.Map<String, Object> body) {
+        return ApiResponse.success(adminService.updateUserAiQuota(userId, body), "Cập nhật quyền AI người dùng thành công");
+    }
+
     // --- 3. Bảo mật & Nhật ký hoạt động ---
     @GetMapping("/security/logs")
     public ApiResponse<List<AdminActivityLogResponse>> getActivityLogs(

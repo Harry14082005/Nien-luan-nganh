@@ -66,6 +66,10 @@ public class UserService {
 
         return switch (request.getPurpose()) {
             case CHANGE_PASSWORD -> {
+                if (request.getOldPassword() != null && !request.getOldPassword().isBlank()
+                        && !passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+                    throw new AppException(ErrorCode.OLD_PASSWORD_INCORRECT);
+                }
                 String target = (user.getEmail() != null && !user.getEmail().isBlank())
                         ? user.getEmail()
                         : user.getPhoneNumber();

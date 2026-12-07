@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <header class="admin-topbar">
     <div class="topbar-inner">
       <!-- Left: Logo bluespace + Admin Badge -->
@@ -42,6 +42,18 @@
             <path d="M16 3.13a4 4 0 0 1 0 7.75"/>
           </svg>
           <span>Người dùng</span>
+        </button>
+
+        <button
+          type="button"
+          class="nav-tab"
+          :class="{ active: currentTab === 'ai' }"
+          @click="$emit('select-tab', 'ai')"
+        >
+          <svg class="tab-icon" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          <span>AI &amp; Chi phí</span>
         </button>
 
         <button

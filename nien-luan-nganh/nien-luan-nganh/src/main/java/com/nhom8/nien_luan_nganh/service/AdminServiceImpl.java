@@ -10,20 +10,42 @@ import com.nhom8.nien_luan_nganh.dto.response.AdminOverviewStatsResponse;
 import com.nhom8.nien_luan_nganh.dto.response.AdminServiceStatusResponse;
 import com.nhom8.nien_luan_nganh.dto.response.AdminUserResponse;
 import com.nhom8.nien_luan_nganh.entity.AdminActivityLog;
+import com.nhom8.nien_luan_nganh.entity.AiQuotaConfig;
+import com.nhom8.nien_luan_nganh.entity.AiUsageLog;
+import com.nhom8.nien_luan_nganh.entity.AiUserQuota;
 import com.nhom8.nien_luan_nganh.entity.User;
+import com.nhom8.nien_luan_nganh.enums.AiUsageStatus;
 import com.nhom8.nien_luan_nganh.enums.UserRole;
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 import com.nhom8.nien_luan_nganh.repository.AdminActivityLogRepository;
+import com.nhom8.nien_luan_nganh.repository.AiQuotaConfigRepository;
+import com.nhom8.nien_luan_nganh.repository.AiUsageLogRepository;
+import com.nhom8.nien_luan_nganh.repository.AiUserQuotaRepository;
 import com.nhom8.nien_luan_nganh.repository.MessageRepository;
 import com.nhom8.nien_luan_nganh.repository.UserRepository;
+import com.nhom8.nien_luan_nganh.service.ai.AiQuotaService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.mail.javamail.JavaMailSender;
+import org.springframework.mail.javamail.JavaMailSenderImpl;
+import org.springframework.mail.javamail.MimeMessageHelper;
+
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
+import java.util.Base64;
 import org.springframework.messaging.simp.SimpMessagingTemplate;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import java.security.SecureRandom;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -38,9 +60,34 @@ public class AdminServiceImpl implements AdminService {
     private final MessageRepository messageRepository;
     private final PasswordEncoder passwordEncoder;
     private final SimpMessagingTemplate messagingTemplate;
+
+    @Autowired(required = false)
+    private JavaMailSender mailSender;
+
+    @Value("${spring.mail.username:}")
+    private String mailUsername;
     private final UserPresenceService userPresenceService;
     private final AdminActivityLogRepository adminActivityLogRepository;
     private final FileStorageConfig fileStorageConfig;
+    private final AiUsageLogRepository aiUsageLogRepository;
+    private final AiQuotaConfigRepository aiQuotaConfigRepository;
+    private final AiUserQuotaRepository aiUserQuotaRepository;
+    private final AiQuotaService aiQuotaService;
+
+    @Value("${ai.groq.api-key:}")
+    private String groqApiKey;
+
+    @Value("${jwt.secret:}")
+    private String jwtSecret;
+
+    @Value("${cloudinary.cloud-name:}")
+    private String cloudinaryCloudName;
+
+    @Value("${cloudinary.api-key:}")
+    private String cloudinaryApiKey;
+
+    @Value("${cloudinary.api-secret:}")
+    private String cloudinaryApiSecret;
 
     /**
      * Lấy User hiện tại đang đăng nhập từ Security Context
@@ -229,7 +276,25 @@ public class AdminServiceImpl implements AdminService {
                 .successRate("100.0%")
                 .build();
 
-        return List.of(socketService, authService, mediaService);
+        // 4. Groq AI (Dữ liệu thật từ ai_usage_logs hôm nay theo Asia/Ho_Chi_Minh)
+        LocalDateTime aiTodayStart = aiQuotaService.startOfToday();
+        long aiTotalCalls = aiUsageLogRepository.countByCreatedAtGreaterThanEqual(aiTodayStart);
+        long aiSuccessCalls = aiUsageLogRepository.countByStatusAndCreatedAtGreaterThanEqual(AiUsageStatus.SUCCESS, aiTodayStart);
+        long aiAvgLatency = Math.round(aiUsageLogRepository.avgLatencySince(aiTodayStart));
+        double aiSuccessRate = aiTotalCalls > 0 ? (aiSuccessCalls * 100.0) / aiTotalCalls : 100.0;
+        String aiCallsStr = aiTotalCalls >= 1000
+                ? String.format("%.1fK", aiTotalCalls / 1000.0)
+                : String.valueOf(aiTotalCalls);
+
+        AdminServiceStatusResponse groqService = AdminServiceStatusResponse.builder()
+                .name("Groq AI")
+                .status(aiSuccessRate >= 80.0 ? "ACTIVE" : "DEGRADED")
+                .responseTime(aiAvgLatency)
+                .callsToday(aiCallsStr)
+                .successRate(String.format("%.1f%%", aiSuccessRate))
+                .build();
+
+        return List.of(socketService, authService, mediaService, groqService);
     }
 
     @Override
@@ -464,6 +529,67 @@ public class AdminServiceImpl implements AdminService {
     }
 
     @Override
+    @Transactional
+    public Map<String, Object> resetUserPassword(UUID targetUserId) {
+        User caller = getCurrentUser();
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        if (target.getRole() == UserRole.SUPER_ADMIN) {
+            throw new AppException(ErrorCode.CANNOT_MODIFY_SUPER_ADMIN);
+        }
+        if (target.getRole() == UserRole.ADMIN && caller.getRole() != UserRole.SUPER_ADMIN) {
+            throw new AppException(ErrorCode.ADMIN_CANNOT_DELETE_ADMIN);
+        }
+
+        // Sinh mật khẩu tạm 8 ký tự ngẫu nhiên
+        String chars = "ABCDEFGHJKLMNPQRSTUVWXYZabcdefghjkmnpqrstuvwxyz23456789";
+        SecureRandom random = new SecureRandom();
+        StringBuilder sb = new StringBuilder(8);
+        for (int i = 0; i < 8; i++) {
+            sb.append(chars.charAt(random.nextInt(chars.length())));
+        }
+        String tempPassword = sb.toString();
+
+        target.setPassword(passwordEncoder.encode(tempPassword));
+        userRepository.save(target);
+        logAdminAction(caller, "Đã khôi phục mật khẩu cho tài khoản " + target.getUsername());
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        String email = target.getEmail();
+        if (email != null && !email.isBlank() && mailSender != null && mailUsername != null && !mailUsername.isBlank()) {
+            try {
+                jakarta.mail.internet.MimeMessage message = mailSender.createMimeMessage();
+                MimeMessageHelper helper = new MimeMessageHelper(message, true, "UTF-8");
+                helper.setFrom(mailUsername);
+                helper.setTo(email);
+                helper.setSubject("[Feam] Mật khẩu tạm thời mới của bạn");
+                helper.setText(
+                        "<p>Xin chào <b>" + target.getUsername() + "</b>,</p>"
+                        + "<p>Quản trị viên đã khôi phục mật khẩu cho tài khoản của bạn.</p>"
+                        + "<p>Mật khẩu tạm thời mới: <b style='font-size:18px;color:#2563eb'>" + tempPassword + "</b></p>"
+                        + "<p>Vui lòng đăng nhập và đổi lại mật khẩu ngay trong phần Cài đặt.</p>",
+                        true
+                );
+                mailSender.send(message);
+                result.put("deliveryMethod", "EMAIL");
+                result.put("target", email);
+                result.put("temporaryPassword", null);
+                return result;
+            } catch (Exception e) {
+                log.error("[ADMIN RESET PASSWORD] Lỗi gửi email tới {}: {}", email, e.getMessage());
+            }
+        }
+
+        // Fallback chế độ giả lập (nếu user chỉ có SĐT hoặc chưa cấu hình SMTP)
+        log.warn("[DEMO RESET PASSWORD] User: {} | Phone: {} | TempPassword: {}", target.getUsername(), target.getPhoneNumber(), tempPassword);
+        result.put("deliveryMethod", "DEMO");
+        result.put("target", target.getPhoneNumber() != null && !target.getPhoneNumber().isBlank() ? target.getPhoneNumber() : target.getUsername());
+        result.put("temporaryPassword", tempPassword);
+        return result;
+    }
+
+    @Override
     public List<AdminActivityLogResponse> getActivityLogs(String adminFilter) {
         List<AdminActivityLog> logs;
         if (adminFilter != null && !adminFilter.isBlank() && !"ALL".equalsIgnoreCase(adminFilter)) {
@@ -593,5 +719,281 @@ public class AdminServiceImpl implements AdminService {
         if (days == 1) return "Hôm qua";
         if (days < 7) return days + " ngày trước";
         return lastSeen.format(DateTimeFormatter.ofPattern("dd/MM/yyyy"));
+    }
+
+    @Override
+    public Map<String, Object> testIntegration(String service) {
+        String key = service == null ? "" : service.trim().toLowerCase();
+        boolean ok = false;
+        String message;
+
+        try {
+            switch (key) {
+                case "groq" -> {
+                    if (groqApiKey == null || groqApiKey.isBlank()) {
+                        message = "Chưa cấu hình GROQ_API_KEY";
+                    } else {
+                        int status = sendGetStatus("https://api.groq.com/openai/v1/models", "Bearer " + groqApiKey.trim());
+                        if (status >= 200 && status < 300) {
+                            ok = true;
+                            message = "Kết nối Groq AI thành công";
+                        } else {
+                            message = "Groq AI trả về mã lỗi " + status;
+                        }
+                    }
+                }
+                case "cloudinary" -> {
+                    String cloudName = cloudinaryCloudName;
+                    String apiKey = cloudinaryApiKey;
+                    String apiSecret = cloudinaryApiSecret;
+                    if (cloudName == null || cloudName.isBlank() || apiKey == null || apiKey.isBlank() || apiSecret == null || apiSecret.isBlank()) {
+                        message = "Chưa cấu hình đầy đủ Cloudinary";
+                    } else {
+                        String auth = Base64.getEncoder().encodeToString((apiKey + ":" + apiSecret).getBytes(StandardCharsets.UTF_8));
+                        int status = sendGetStatus("https://api.cloudinary.com/v1_1/" + cloudName.trim() + "/ping", "Basic " + auth);
+                        if (status >= 200 && status < 300) {
+                            ok = true;
+                            message = "Kết nối Cloudinary thành công (" + cloudName + ")";
+                        } else {
+                            message = "Cloudinary trả về mã lỗi " + status;
+                        }
+                    }
+                }
+                case "smtp" -> {
+                    if (mailSender == null || mailUsername == null || mailUsername.isBlank()) {
+                        message = "Chưa cấu hình Gmail SMTP";
+                    } else if (mailSender instanceof JavaMailSenderImpl impl) {
+                        impl.testConnection();
+                        ok = true;
+                        message = "Kết nối Gmail SMTP thành công";
+                    } else {
+                        ok = true;
+                        message = "Đã cấu hình mailSender";
+                    }
+                }
+                case "jwt" -> {
+                    if (jwtSecret == null || jwtSecret.isBlank()) {
+                        message = "Chưa cấu hình JWT_SECRET";
+                    } else if (jwtSecret.length() < 32) {
+                        message = "JWT_SECRET quá ngắn (< 32 ký tự)";
+                    } else {
+                        ok = true;
+                        message = "JWT Secret hợp lệ";
+                    }
+                }
+                default -> message = "Dịch vụ không hỗ trợ: " + service;
+            }
+        } catch (Exception e) {
+            ok = false;
+            message = "Lỗi kết nối: " + (e.getMessage() != null ? e.getMessage() : e.getClass().getSimpleName());
+        }
+
+        return Map.of(
+                "service", key,
+                "ok", ok,
+                "message", message
+        );
+    }
+
+    private int sendGetStatus(String url, String authHeader) throws Exception {
+        HttpClient client = HttpClient.newBuilder()
+                .connectTimeout(Duration.ofSeconds(5))
+                .build();
+        HttpRequest req = HttpRequest.newBuilder()
+                .uri(URI.create(url))
+                .header("Authorization", authHeader)
+                .timeout(Duration.ofSeconds(5))
+                .GET()
+                .build();
+        return client.send(req, HttpResponse.BodyHandlers.discarding()).statusCode();
+    }
+
+    @Override
+    public Map<String, Object> getAiUsageOverview(String range) {
+        AiQuotaConfig config = aiQuotaService.getOrCreateConfig();
+        LocalDateTime todayStart = aiQuotaService.startOfToday();
+        LocalDateTime monthStart = aiQuotaService.startOfMonth();
+
+        long todayRequests = aiUsageLogRepository.countByCreatedAtGreaterThanEqual(todayStart);
+        long todaySuccess = aiUsageLogRepository.countByStatusAndCreatedAtGreaterThanEqual(AiUsageStatus.SUCCESS, todayStart);
+        long todayFailed = aiUsageLogRepository.countByStatusAndCreatedAtGreaterThanEqual(AiUsageStatus.FAILED, todayStart);
+        long todayBlocked = aiUsageLogRepository.countByStatusAndCreatedAtGreaterThanEqual(AiUsageStatus.BLOCKED, todayStart);
+        long todayTokens = aiUsageLogRepository.sumGlobalSuccessTokensSince(todayStart);
+        java.math.BigDecimal todayCost = aiUsageLogRepository.sumGlobalSuccessCostSince(todayStart);
+
+        long monthRequests = aiUsageLogRepository.countByCreatedAtGreaterThanEqual(monthStart);
+        long monthTokens = aiUsageLogRepository.sumGlobalSuccessTokensSince(monthStart);
+        java.math.BigDecimal monthCost = aiUsageLogRepository.sumGlobalSuccessCostSince(monthStart);
+
+        double budgetPercent = 0.0;
+        if (config.getMonthlyBudgetUsd() != null && config.getMonthlyBudgetUsd().compareTo(java.math.BigDecimal.ZERO) > 0 && monthCost != null) {
+            budgetPercent = monthCost.doubleValue() * 100.0 / config.getMonthlyBudgetUsd().doubleValue();
+        }
+        String budgetStatus = "NORMAL";
+        if (budgetPercent >= 100.0) {
+            budgetStatus = "EXCEEDED";
+        } else if (budgetPercent >= config.getWarningThresholdPercent()) {
+            budgetStatus = "WARNING";
+        }
+
+        // Biểu đồ 30 ngày gần nhất (Asia/Ho_Chi_Minh)
+        java.time.LocalDate todayDate = java.time.LocalDate.now(AiQuotaService.VN_ZONE);
+        java.time.LocalDate startDate = todayDate.minusDays(29);
+        List<AiUsageLog> last30Logs = aiUsageLogRepository.findByStatusAndCreatedAtGreaterThanEqualOrderByCreatedAtAsc(
+                AiUsageStatus.SUCCESS, startDate.atStartOfDay());
+
+        Map<java.time.LocalDate, Long> tokensByDay = new HashMap<>();
+        for (AiUsageLog item : last30Logs) {
+            if (item.getCreatedAt() != null) {
+                java.time.LocalDate d = item.getCreatedAt().toLocalDate();
+                tokensByDay.merge(d, (long) item.getTotalTokens(), Long::sum);
+            }
+        }
+        DateTimeFormatter shortFmt = DateTimeFormatter.ofPattern("dd/MM");
+        List<Map<String, Object>> dailySeries = new ArrayList<>();
+        for (int i = 0; i < 30; i++) {
+            java.time.LocalDate d = startDate.plusDays(i);
+            dailySeries.add(Map.of(
+                    "date", d.format(shortFmt),
+                    "tokens", tokensByDay.getOrDefault(d, 0L)
+            ));
+        }
+
+        // Top users theo khoảng thời gian lọc
+        LocalDateTime rangeStart = switch (range == null ? "today" : range.toLowerCase()) {
+            case "7d" -> todayDate.minusDays(6).atStartOfDay();
+            case "month" -> monthStart;
+            default -> todayStart;
+        };
+        List<Object[]> rawTop = aiUsageLogRepository.findTopUsersSince(rangeStart);
+        List<Map<String, Object>> topUsers = new ArrayList<>();
+        for (int i = 0; i < Math.min(10, rawTop.size()); i++) {
+            Object[] row = rawTop.get(i);
+            UUID uid = (UUID) row[0];
+            long reqs = ((Number) row[1]).longValue();
+            long tokens = ((Number) row[2]).longValue();
+            java.math.BigDecimal cost = row[3] instanceof java.math.BigDecimal bd ? bd : java.math.BigDecimal.ZERO;
+
+            User u = userRepository.findById(uid).orElse(null);
+            AiUserQuota uq = aiUserQuotaRepository.findById(uid).orElse(null);
+
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("userId", uid.toString());
+            item.put("name", u != null ? u.getUsername() : "Người dùng đã xóa");
+            item.put("email", u != null ? (u.getEmail() != null ? u.getEmail() : u.getPhoneNumber()) : "");
+            item.put("requests", reqs);
+            item.put("tokens", tokens);
+            item.put("costUsd", cost);
+            item.put("aiBlocked", uq != null && uq.isAiBlocked());
+            item.put("customDailyTokenLimit", uq != null ? uq.getCustomDailyTokenLimit() : null);
+            topUsers.add(item);
+        }
+
+        Map<String, Object> todayMap = Map.of(
+                "requests", todayRequests,
+                "successCount", todaySuccess,
+                "failedCount", todayFailed,
+                "blockedCount", todayBlocked,
+                "tokens", todayTokens,
+                "costUsd", todayCost != null ? todayCost : java.math.BigDecimal.ZERO
+        );
+        Map<String, Object> monthMap = Map.of(
+                "requests", monthRequests,
+                "tokens", monthTokens,
+                "costUsd", monthCost != null ? monthCost : java.math.BigDecimal.ZERO
+        );
+        Map<String, Object> configMap = Map.of(
+                "dailyTokenLimitPerUser", config.getDailyTokenLimitPerUser(),
+                "monthlyBudgetUsd", config.getMonthlyBudgetUsd(),
+                "warningThresholdPercent", config.getWarningThresholdPercent(),
+                "allowBudgetOverride", config.isAllowBudgetOverride()
+        );
+
+        Map<String, Object> result = new LinkedHashMap<>();
+        result.put("today", todayMap);
+        result.put("month", monthMap);
+        result.put("config", configMap);
+        result.put("budgetPercent", Math.round(budgetPercent * 10.0) / 10.0);
+        result.put("budgetStatus", budgetStatus);
+        result.put("dailySeries", dailySeries);
+        result.put("topUsers", topUsers);
+        return result;
+    }
+
+    @Override
+    public Map<String, Object> updateAiQuotaConfig(Map<String, Object> body) {
+        AiQuotaConfig config = aiQuotaService.getOrCreateConfig();
+
+        long dailyLimit = body.get("dailyTokenLimitPerUser") instanceof Number n ? n.longValue() : config.getDailyTokenLimitPerUser();
+        java.math.BigDecimal monthlyBudget = body.get("monthlyBudgetUsd") != null
+                ? new java.math.BigDecimal(body.get("monthlyBudgetUsd").toString())
+                : config.getMonthlyBudgetUsd();
+        int warningPct = body.get("warningThresholdPercent") instanceof Number n ? n.intValue() : config.getWarningThresholdPercent();
+        boolean allowOverride = body.get("allowBudgetOverride") instanceof Boolean b ? b : config.isAllowBudgetOverride();
+
+        if (dailyLimit <= 0 || monthlyBudget.compareTo(java.math.BigDecimal.ZERO) <= 0 || warningPct < 1 || warningPct > 100) {
+            throw new AppException(ErrorCode.INVALID_INPUT);
+        }
+
+        config.setDailyTokenLimitPerUser(dailyLimit);
+        config.setMonthlyBudgetUsd(monthlyBudget);
+        config.setWarningThresholdPercent(warningPct);
+        config.setAllowBudgetOverride(allowOverride);
+        config.setUpdatedAt(LocalDateTime.now(AiQuotaService.VN_ZONE));
+        aiQuotaConfigRepository.save(config);
+
+        logAdminAction(
+                getCurrentUser(),
+                String.format("Cập nhật quota AI: Limit/user/ngày %d tokens, Ngân sách tháng $%s, Cảnh báo %d%%, Nới tạm: %s",
+                        dailyLimit, monthlyBudget.toPlainString(), warningPct, allowOverride ? "Bật" : "Tắt")
+        );
+
+        return Map.of(
+                "dailyTokenLimitPerUser", config.getDailyTokenLimitPerUser(),
+                "monthlyBudgetUsd", config.getMonthlyBudgetUsd(),
+                "warningThresholdPercent", config.getWarningThresholdPercent(),
+                "allowBudgetOverride", config.isAllowBudgetOverride()
+        );
+    }
+
+    @Override
+    public Map<String, Object> updateUserAiQuota(UUID targetUserId, Map<String, Object> body) {
+        User target = userRepository.findById(targetUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+
+        AiUserQuota quota = aiUserQuotaRepository.findById(targetUserId)
+                .orElse(AiUserQuota.builder().userId(targetUserId).build());
+
+        if (body.containsKey("aiBlocked")) {
+            quota.setAiBlocked(Boolean.TRUE.equals(body.get("aiBlocked")));
+        }
+        if (body.containsKey("customDailyTokenLimit")) {
+            Object rawLimit = body.get("customDailyTokenLimit");
+            if (rawLimit == null || rawLimit.toString().isBlank()) {
+                quota.setCustomDailyTokenLimit(null);
+            } else {
+                long limit = Long.parseLong(rawLimit.toString());
+                if (limit <= 0) {
+                    throw new AppException(ErrorCode.INVALID_INPUT);
+                }
+                quota.setCustomDailyTokenLimit(limit);
+            }
+        }
+        quota.setUpdatedAt(LocalDateTime.now(AiQuotaService.VN_ZONE));
+        aiUserQuotaRepository.save(quota);
+
+        logAdminAction(
+                getCurrentUser(),
+                String.format("Quản lý quota AI của %s: Khóa AI=%s, Hạn mức riêng=%s",
+                        target.getUsername(),
+                        quota.isAiBlocked() ? "Có" : "Không",
+                        quota.getCustomDailyTokenLimit() != null ? quota.getCustomDailyTokenLimit() + " tokens" : "Mặc định")
+        );
+
+        Map<String, Object> res = new LinkedHashMap<>();
+        res.put("userId", targetUserId.toString());
+        res.put("aiBlocked", quota.isAiBlocked());
+        res.put("customDailyTokenLimit", quota.getCustomDailyTokenLimit());
+        return res;
     }
 }

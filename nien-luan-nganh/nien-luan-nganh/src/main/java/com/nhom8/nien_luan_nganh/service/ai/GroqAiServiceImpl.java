@@ -6,11 +6,15 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.web.client.RestClient;
 
+import com.nhom8.nien_luan_nganh.config.UserDetailsImpl;
+import com.nhom8.nien_luan_nganh.enums.AiUsageStatus;
 import com.nhom8.nien_luan_nganh.exception.AppException;
 import com.nhom8.nien_luan_nganh.exception.ErrorCode;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.security.core.Authentication;
+import org.springframework.security.core.context.SecurityContextHolder;
 import tools.jackson.databind.JsonNode;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
@@ -18,6 +22,7 @@ import tools.jackson.databind.ObjectMapper;
 
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 
 @Service
 @RequiredArgsConstructor
@@ -25,6 +30,7 @@ import java.util.Map;
 public class GroqAiServiceImpl implements AiService {
     private final RestClient aiRestClient;
     private final ObjectMapper objectMapper;
+    private final AiQuotaService aiQuotaService;
 
     @Value("${ai.groq.api-key:}")
     private String apiKey;
@@ -47,27 +53,26 @@ public class GroqAiServiceImpl implements AiService {
     @Override
     public String generateText(String prompt) {
         // Mặc định temperature 0.2: rất chính xác, cực kỳ phù hợp cho Dịch thuật
-        return generate(prompt, 0.2, false);
+        return generate(prompt, 0.2, false, translationModel, maxTokens, "TRANSLATION");
     }
 
     @Override
     public String generateText(String prompt, double temperature) {
-        return generate(prompt, temperature, false);
+        return generate(prompt, temperature, false, translationModel, maxTokens, "GENERAL");
     }
 
     @Override
     // Sinh JSON (cho lịch hẹn và poll)
     public String generateJson(String prompt) {
         // Temperature 0.1 và bật response_format json_object
-        return generate(prompt, 0.1, true, model, maxTokens);
+        return generate(prompt, 0.1, true, model, maxTokens, "SUGGESTION");
     }
 
     @Override
-
     // Sinh JSON chuyên cho dịch thuật bằng model nhẹ (llama-3.1-8b-instant) để tăng
     // tốc & tiết kiệm quota
     public String generateTranslationJson(String prompt) {
-        return generate(prompt, 0.1, true, translationModel, maxTokens);
+        return generate(prompt, 0.1, true, translationModel, maxTokens, "TRANSLATION");
     }
 
     @Override
@@ -77,16 +82,15 @@ public class GroqAiServiceImpl implements AiService {
     }
 
     // Hàm nội bộ gửi HTTP Request tới Groq theo chuẩn OpenAI Chat Completion
-    private String generate(String prompt, double temperature, boolean jsonMode) {
-        return generate(prompt, temperature, jsonMode, jsonMode ? model : translationModel, maxTokens);
-    }
-
-    private String generate(String prompt, double temperature, boolean jsonMode, String targetModel, int tokenLimit) {
+    private String generate(String prompt, double temperature, boolean jsonMode, String targetModel, int tokenLimit, String feature) {
         // kiểm tra key có đúng chưa trước khi gửi
         if (!isAvailable()) {
             log.warn("Chưa cấu hình Groq API Key trong application.properties!");
             throw new AppException(ErrorCode.INVALID_INPUT);
         }
+
+        UUID currentUserId = resolveCurrentUserId();
+        aiQuotaService.checkQuotaBeforeCall(currentUserId, feature, targetModel);
 
         Map<String, Object> userMessage = Map.of("role", "user", "content", prompt);
 
@@ -102,6 +106,7 @@ public class GroqAiServiceImpl implements AiService {
         }
         int maxAttempts = 2;
         Exception lastException = null;
+        long startTime = System.currentTimeMillis();
 
         for (int attempt = 1; attempt <= maxAttempts; attempt++) {
             try {
@@ -120,14 +125,22 @@ public class GroqAiServiceImpl implements AiService {
 
                 log.info("========== [GROQ AI RESPONSE RAW] (Lần thử {}) ==========\n{}", attempt, responseBody);
 
-                // Bóc tách text từ response OpenAI: choices[0].message.content
-                /* JSON format */
+                long latencyMs = System.currentTimeMillis() - startTime;
                 JsonNode root = objectMapper.readTree(responseBody);
+                JsonNode usage = root.path("usage");
+                int promptTokens = usage.path("prompt_tokens").asInt(0);
+                int completionTokens = usage.path("completion_tokens").asInt(0);
+                int totalTokens = usage.path("total_tokens").asInt(promptTokens + completionTokens);
+
                 JsonNode choices = root.path("choices");
                 if (choices.isArray() && !choices.isEmpty()) {
+                    aiQuotaService.recordUsageSafe(currentUserId, feature, targetModel, AiUsageStatus.SUCCESS,
+                            promptTokens, completionTokens, totalTokens, latencyMs, null);
                     String content = choices.get(0).path("message").path("content").asText();
                     return content != null ? content.trim() : "";
                 }
+                aiQuotaService.recordUsageSafe(currentUserId, feature, targetModel, AiUsageStatus.FAILED,
+                        promptTokens, completionTokens, totalTokens, latencyMs, "EMPTY_CHOICES");
                 log.warn("Groq không trả về choices hợp lệ: {}", responseBody);
                 return "";
             } catch (Exception e) {
@@ -143,10 +156,26 @@ public class GroqAiServiceImpl implements AiService {
             }
         }
 
+        long latencyMs = System.currentTimeMillis() - startTime;
+        String errCode = lastException != null ? lastException.getClass().getSimpleName() : "UNKNOWN_ERROR";
+        aiQuotaService.recordUsageSafe(currentUserId, feature, targetModel, AiUsageStatus.FAILED,
+                0, 0, 0, latencyMs, errCode);
+
         if (lastException != null) {
             lastException.printStackTrace();
             log.error("Tất cả {} lần gọi Groq AI đều thất bại: {}", maxAttempts, lastException.getMessage(), lastException);
         }
         throw new AppException(ErrorCode.UNCATEGORIZED_EXCEPTION);
+    }
+
+    private UUID resolveCurrentUserId() {
+        try {
+            Authentication auth = SecurityContextHolder.getContext().getAuthentication();
+            if (auth != null && auth.getPrincipal() instanceof UserDetailsImpl userDetails) {
+                return userDetails.getUser().getUserId();
+            }
+        } catch (Exception ignored) {
+        }
+        return null;
     }
 }

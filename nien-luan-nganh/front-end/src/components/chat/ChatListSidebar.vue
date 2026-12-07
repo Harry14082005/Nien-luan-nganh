@@ -10,6 +10,7 @@ import { useChatStore, formatSystemMessageText } from '@/stores/chat'
 import { useAuthStore } from '@/stores/auth'
 import { initGlobalWebSocket } from '@/services/websocket'
 import { resolveFileUrl } from '@/api/storage.api'
+import { getOrCreateSelfRoom } from '@/api/room.api'
 
 const chatStore = useChatStore()
 const authStore = useAuthStore()
@@ -20,6 +21,25 @@ const emit = defineEmits(['room-selected'])
 function handleSelectRoom(roomId) {
   chatStore.selectRoom(roomId)
   emit('room-selected', roomId)
+}
+
+const openingSelfNotes = ref(false)
+async function handleOpenSelfNotes() {
+  if (openingSelfNotes.value) return
+  openingSelfNotes.value = true
+  try {
+    const room = await getOrCreateSelfRoom()
+    const targetRoomId = room?.roomId || room?.id
+    if (targetRoomId) {
+      chatStore.selfRoom = room
+      await chatStore.selectRoom(targetRoomId)
+      emit('room-selected', targetRoomId)
+    }
+  } catch (err) {
+    console.error('Lỗi mở ghi chú cá nhân:', err)
+  } finally {
+    openingSelfNotes.value = false
+  }
 }
 
 const showNewChatModal = ref(false) // Trạng thái hiển thị popup tạo chat mới
@@ -183,14 +203,24 @@ function getLastMessageText(room) {
         <div>Tin nhắn</div>
         <div class="NumberOfMessages">{{ chatStore.totalUnreadCount }}</div>
       </section>
-      <section
-        class="right-namePage"
-        style="cursor: pointer"
-        title="Tạo cuộc trò chuyện / nhóm mới"
-        @click="showNewChatModal = true"
-      >
-        <font-awesome-icon icon="plus"></font-awesome-icon>
-      </section>
+      <div class="header-actions-group">
+        <section
+          class="right-namePage"
+          style="cursor: pointer"
+          title="Ghi chú cá nhân"
+          @click="handleOpenSelfNotes"
+        >
+          <font-awesome-icon icon="file-lines"></font-awesome-icon>
+        </section>
+        <section
+          class="right-namePage"
+          style="cursor: pointer"
+          title="Tạo cuộc trò chuyện / nhóm mới"
+          @click="showNewChatModal = true"
+        >
+          <font-awesome-icon icon="plus"></font-awesome-icon>
+        </section>
+      </div>
     </section>
     <div class="search_bar"><SearchBar v-model="chatStore.searchQuery"></SearchBar></div>
     <div class="filter">
@@ -291,6 +321,12 @@ section.nameApp:hover {
   color: #1e293b;
   font-weight: 700;
 }
+.header-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
 .right-namePage {
   display: inline-flex;
   align-items: center;

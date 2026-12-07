@@ -32,16 +32,24 @@ public interface RoomRepository extends JpaRepository<Room, UUID> {
                         @Param("userId2") UUID userId2,
                         @Param("roomType") RoomType roomType);
 
+        @Query("SELECT r FROM Room r "
+                        + "JOIN r.roomMembers rm "
+                        + "WHERE r.roomType = :roomType "
+                        + "AND rm.user.userId = :userId")
+        Optional<Room> findSelfRoom(@Param("userId") UUID userId, @Param("roomType") RoomType roomType);
+
         Optional<Room> findByInviteCode(String inviteCode);
 
         // Lấy danh sách phòng theo trạng thái thành viên (chỉ lấy ACTIVE)
         // Đồng thời loại trừ các phòng DIRECT có thành viên nằm trong blockedUserIds
         // (nếu có)
         @Query(value = "SELECT DISTINCT r FROM Room r JOIN r.roomMembers rm WHERE rm.roomMemberId.userId = :userId AND rm.status = :status "
+                        + "AND r.roomType <> com.nhom8.nien_luan_nganh.enums.RoomType.SELF "
                         + "AND NOT (r.roomType = com.nhom8.nien_luan_nganh.enums.RoomType.DIRECT AND EXISTS ("
                         + "  SELECT 1 FROM RoomMember rm2 WHERE rm2.roomMemberId.roomId = r.roomId "
                         + "  AND rm2.roomMemberId.userId != :userId AND rm2.roomMemberId.userId IN :blockedUserIds"
                         + "))", countQuery = "SELECT COUNT(DISTINCT r) FROM Room r JOIN r.roomMembers rm WHERE rm.roomMemberId.userId = :userId AND rm.status = :status "
+                                        + "AND r.roomType <> com.nhom8.nien_luan_nganh.enums.RoomType.SELF "
                                         + "AND NOT (r.roomType = com.nhom8.nien_luan_nganh.enums.RoomType.DIRECT AND EXISTS ("
                                         + "  SELECT 1 FROM RoomMember rm2 WHERE rm2.roomMemberId.roomId = r.roomId "
                                         + "  AND rm2.roomMemberId.userId != :userId AND rm2.roomMemberId.userId IN :blockedUserIds"

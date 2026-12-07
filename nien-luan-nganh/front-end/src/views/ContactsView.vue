@@ -176,7 +176,7 @@ async function loadData() {
               friendshipId: rel?.friendshipId || null,
               name: u.username,
               username: u.username,
-              role: u.email || u.phoneNumber || 'Người dùng',
+              role: [u.phoneNumber, u.email].filter(Boolean).join(' - ') || 'Người dùng',
               avatar: resolveFileUrl(u.avatarUrl || ''),
               online: false,
               statusText: 'Ngoại tuyến',

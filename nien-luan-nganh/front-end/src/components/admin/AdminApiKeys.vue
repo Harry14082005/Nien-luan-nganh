@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="api-keys-card">
     <div class="card-header">
       <div class="header-left">
@@ -8,57 +8,97 @@
           </svg>
         </div>
         <div>
-          <h3 class="card-title">API Keys</h3>
-          <p class="card-sub">{{ apiKeys.length }} khóa đang hoạt động</p>
+          <h3 class="card-title">Cấu hình dịch vụ tích hợp</h3>
+          <p class="card-sub">Quản lý qua biến môi trường (chỉ xem)</p>
         </div>
       </div>
-
-      <button type="button" class="btn-create-key" @click="$emit('create')">
-        <span class="plus-icon">+</span>
-        <span>Tạo khóa</span>
-      </button>
     </div>
 
-    <!-- Keys list -->
+    <!-- Services list -->
     <div class="keys-list">
       <div
-        v-for="key in apiKeys"
-        :key="key.id"
+        v-for="item in integrations"
+        :key="item.id"
         class="key-row"
       >
         <div class="key-left">
-          <div class="key-name">{{ key.name }}</div>
-          <div class="key-secret">{{ key.keyPreview }}</div>
+          <div class="key-name">{{ item.name }}</div>
+          <div class="key-secret">{{ item.source }}</div>
+          <div
+            v-if="testResults[item.id]"
+            class="test-result"
+            :class="testResults[item.id].ok ? 'is-ok' : 'is-fail'"
+          >
+            {{ testResults[item.id].message }}
+          </div>
         </div>
 
-        <button
-          type="button"
-          class="btn-revoke-key"
-          @click="$emit('revoke', key.id)"
-        >
-          Thu hồi
-        </button>
-      </div>
+        <div class="key-actions">
+          <span
+            v-if="testResults[item.id]"
+            class="status-pill"
+            :class="testResults[item.id].ok ? 'is-active' : 'is-error'"
+          >
+            {{ testResults[item.id].ok ? 'Hoạt động' : 'Lỗi kết nối' }}
+          </span>
+          <span v-else class="status-pill" :class="{ 'is-active': item.configured }">
+            {{ item.configured ? 'Đã cấu hình' : 'Chưa cấu hình' }}
+          </span>
 
-      <div v-if="apiKeys.length === 0" class="empty-keys">
-        Chưa có API Key nào được tạo.
+          <button
+            type="button"
+            class="btn-test"
+            :disabled="testingId === item.id"
+            @click="handleTest(item.id)"
+          >
+            {{ testingId === item.id ? 'Đang kiểm tra...' : 'Kiểm tra' }}
+          </button>
+        </div>
       </div>
     </div>
   </div>
 </template>
 
 <script setup>
+import { ref } from 'vue'
+import { testAdminIntegration } from '@/api/admin.api'
+
 defineProps({
-  apiKeys: {
+  integrations: {
     type: Array,
     default: () => [
-      { id: 'key-1', name: 'Production', keyPreview: 'bs_live_••••••••7A2F', isActive: true },
-      { id: 'key-2', name: 'Analytics', keyPreview: 'bs_read_••••••••91BC', isActive: true },
+      { id: 'groq', name: 'Groq Cloud AI', source: 'Biến môi trường: ai.groq.api-key', configured: true },
+      { id: 'cloudinary', name: 'Cloudinary Storage', source: 'Biến môi trường: cloudinary.*', configured: true },
+      { id: 'smtp', name: 'Gmail SMTP', source: 'Biến môi trường: spring.mail.*', configured: true },
+      { id: 'jwt', name: 'JWT Authentication', source: 'Biến môi trường: jwt.secret', configured: true },
     ],
   },
 })
 
-defineEmits(['create', 'revoke'])
+const testingId = ref(null)
+const testResults = ref({})
+
+const handleTest = async (serviceId) => {
+  testingId.value = serviceId
+  try {
+    const res = await testAdminIntegration(serviceId)
+    testResults.value = {
+      ...testResults.value,
+      [serviceId]: res,
+    }
+  } catch (err) {
+    testResults.value = {
+      ...testResults.value,
+      [serviceId]: {
+        service: serviceId,
+        ok: false,
+        message: err?.response?.data?.message || 'Không thể kiểm tra kết nối',
+      },
+    }
+  } finally {
+    testingId.value = null
+  }
+}
 </script>
 
 <style scoped>
@@ -162,17 +202,69 @@ defineEmits(['create', 'revoke'])
   font-family: monospace;
 }
 
-.btn-revoke-key {
+.status-pill {
   padding: 5px 12px;
-  background-color: #fff1f2;
-  color: #e11d48;
-  border: 1px solid #fecdd3;
-  border-radius: 6px;
-  font-family: 'Quicksand', sans-serif;
-  font-size: 11.5px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 700;
+  background: #f1f5f9;
+  color: #64748b;
+}
+
+.status-pill.is-active {
+  background: #ecfdf5;
+  color: #059669;
+  border: 1px solid #a7f3d0;
+}
+
+.status-pill.is-error {
+  background: #fef2f2;
+  color: #dc2626;
+  border: 1px solid #fecaca;
+}
+
+.key-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-shrink: 0;
+}
+
+.btn-test {
+  padding: 5px 12px;
+  border-radius: 9px;
+  border: 1px solid #e2e8f0;
+  background: #ffffff;
+  color: #334155;
+  font-family: inherit;
+  font-size: 12px;
   font-weight: 700;
   cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.btn-test:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #cbd5e1;
+}
+
+.btn-test:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.test-result {
+  margin-top: 4px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.test-result.is-ok {
+  color: #059669;
+}
+
+.test-result.is-fail {
+  color: #dc2626;
 }
 
 .btn-revoke-key:hover {

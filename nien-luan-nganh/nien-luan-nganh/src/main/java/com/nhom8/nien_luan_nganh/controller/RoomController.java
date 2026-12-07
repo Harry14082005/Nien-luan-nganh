@@ -60,6 +60,13 @@ public class RoomController {
                 .body(ApiResponse.success(response, "Tạo phòng trực tiếp thành công"));
     }
 
+    @PostMapping("/self")
+    public ResponseEntity<ApiResponse<RoomDetailResponse>> getOrCreateSelfRoom(Authentication authentication) {
+        UUID currentUserId = UUID.fromString(authentication.getName());
+        RoomDetailResponse response = roomService.getOrCreateSelfRoom(currentUserId);
+        return ResponseEntity.ok(ApiResponse.success(response, "Mở ghi chú cá nhân thành công"));
+    }
+
     // lấy danh sách phòng
     @GetMapping("")
     public ResponseEntity<ApiResponse<PageResponse<RoomListResponse>>> getRooms(

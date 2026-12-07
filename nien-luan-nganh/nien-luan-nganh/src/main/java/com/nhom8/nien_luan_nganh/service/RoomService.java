@@ -87,7 +87,8 @@ public class RoomService {
         if (request.getMemberIds() != null && !request.getMemberIds().isEmpty())
             roomMemberService.addMembersOnCreate(room, request.getMemberIds(), RoomRole.MEMBER);
 
-        log.info("Tạo nhóm chat thành công: roomId={}, name='{}', creator={}", room.getRoomId(), room.getRoomName(), currentUserId);
+        log.info("Tạo nhóm chat thành công: roomId={}, name='{}', creator={}", room.getRoomId(), room.getRoomName(),
+                currentUserId);
 
         return roomMapper.toRoomDetailResponse(room);
     }
@@ -115,7 +116,8 @@ public class RoomService {
                     roomMemberService.addMember(newRoom, currentUserId, RoomRole.MEMBER);
                     roomMemberService.addMember(newRoom, request.getUserId(), RoomRole.MEMBER);
 
-                    log.info("Tạo mới phòng chat 1-1: roomId={}, user1={}, user2={}", newRoom.getRoomId(), currentUserId, request.getUserId());
+                    log.info("Tạo mới phòng chat 1-1: roomId={}, user1={}, user2={}", newRoom.getRoomId(),
+                            currentUserId, request.getUserId());
 
                     return newRoom;
                 });
@@ -135,6 +137,28 @@ public class RoomService {
         });
 
         return response;
+    }
+
+    /**
+     * Lấy hoặc tự động tạo phòng Ghi chú cá nhân (SELF) cho riêng người dùng hiện
+     * tại.
+     */
+    @Transactional
+    public RoomDetailResponse getOrCreateSelfRoom(UUID currentUserId) {
+        User currentUser = userRepository.findById(currentUserId)
+                .orElseThrow(() -> new AppException(ErrorCode.USER_NOT_EXISTED));
+        Room room = roomRepository.findSelfRoom(currentUserId, RoomType.SELF)
+                .orElseGet(() -> {
+                    Room newRoom = new Room();
+                    newRoom.setRoomName("Ghi chú cá nhân");
+                    newRoom.setRoomType(RoomType.SELF);
+                    newRoom.setCreatedBy(currentUser);
+                    roomRepository.save(newRoom);
+                    roomMemberService.addMember(newRoom, currentUserId, RoomRole.MEMBER);
+                    log.info("Tạo mới phòng Ghi chú cá nhân: roomId={}, userId={}", newRoom.getRoomId(), currentUserId);
+                    return newRoom;
+                });
+        return roomMapper.toRoomDetailResponse(room);
     }
 
     // lấy danh sách phòng chat
@@ -754,7 +778,8 @@ public class RoomService {
         String oldTheme = room.getTheme();
         String themeValue = (theme != null && !theme.isBlank()) ? theme.trim() : "default";
 
-        // Xóa file ảnh nền tùy chỉnh cũ (trên Cloudinary hoặc local uploads/messages/<roomId>/themes/) nếu đổi sang chủ đề mới
+        // Xóa file ảnh nền tùy chỉnh cũ (trên Cloudinary hoặc local
+        // uploads/messages/<roomId>/themes/) nếu đổi sang chủ đề mới
         if (oldTheme != null) {
             if (oldTheme.contains("res.cloudinary.com") && oldTheme.contains("/chat_app/themes/")) {
                 java.util.regex.Matcher cloudMatcher = java.util.regex.Pattern
@@ -827,8 +852,11 @@ public class RoomService {
     }
 
     /**
-     * Giải tán phòng chat nhóm (xóa cứng toàn bộ dữ liệu phòng + tệp đính kèm + phát WebSocket ROOM_DELETED).
-     * Chỉ người tạo nhóm (hoặc Admin nếu người tạo ban đầu đã rời nhóm) mới có quyền thực hiện.
+     * 
+     * Giải tán phòng chat nhóm (xóa cứng toàn bộ dữ liệu phòng + tệp đính kèm +
+     * phát WebSocket ROOM_DELETED).
+     * Chỉ người tạo nhóm (hoặc Admin nếu người tạo ban đầu đã rời nhóm) mới có
+     * quyền thực hiện.
      */
     @Transactional
     public void deleteGroupRoom(UUID roomId, UUID currentUserId) {
@@ -846,9 +874,13 @@ public class RoomService {
         if (member.getStatus() != RoomMemberStatus.ACTIVE) {
             throw new AppException(ErrorCode.NOT_ROOM_MEMBER);
         }
+        //
 
-        // Nếu người tạo ban đầu vẫn còn trong phòng thì chỉ người tạo mới được giải tán;
-        // ngược lại (người tạo đã nhường quyền và rời nhóm) thì Admin hiện tại có quyền giải tán
+        //
+        // Nếu người tạo ban đầu vẫn còn trong phòng thì chỉ người tạo mới được giải
+        // tán;
+        // ngược lại (người tạo đã nhường quyền và rời nhóm) thì Admin hiện tại có quyền
+        // giải tán
         boolean isOwner = room.getCreatedBy() != null && room.getCreatedBy().getUserId().equals(currentUserId);
         boolean ownerStillInRoom = room.getCreatedBy() != null
                 && roomMemberRepository

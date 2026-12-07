@@ -88,11 +88,19 @@ async function handleSendOtp() {
       errorMsg.value = 'Mật khẩu xác nhận không khớp'
       return
     }
+    if (newPassword.value === oldPassword.value) {
+      errorMsg.value = 'Mật khẩu mới không được trùng với mật khẩu hiện tại'
+      return
+    }
   }
 
   loading.value = true
   try {
-    const res = await sendProfileOtp(purpose, target)
+    const res = await sendProfileOtp(
+      purpose,
+      target,
+      activeForm.value === 'password' ? oldPassword.value : null,
+    )
     otpSent.value = true
     if (res?.demoOtp) {
       demoToast.value = {
@@ -125,6 +133,7 @@ async function handleSubmitForm() {
       })
       if (authStore.user && updated) {
         authStore.user = { ...authStore.user, email: updated.email }
+        localStorage.setItem('currentUser', JSON.stringify(authStore.user))
       }
       successMsg.value = 'Cập nhật email thành công!'
     } else if (activeForm.value === 'phone') {
@@ -134,6 +143,7 @@ async function handleSubmitForm() {
       })
       if (authStore.user && updated) {
         authStore.user = { ...authStore.user, phoneNumber: updated.phoneNumber }
+        localStorage.setItem('currentUser', JSON.stringify(authStore.user))
       }
       successMsg.value = 'Cập nhật số điện thoại thành công!'
     } else if (activeForm.value === 'password') {
@@ -187,11 +197,11 @@ async function handleSubmitForm() {
         <button class="close-btn" @click="emit('close')" title="Đóng">✕</button>
       </div>
 
-      <!-- Thông báo thành công / lỗi -->
+      <!-- Thông báo thành công (hoặc lỗi chung khi không mở form con) -->
       <div v-if="successMsg" class="notice-toast notice-toast--success">
         <span>{{ successMsg }}</span>
       </div>
-      <div v-if="errorMsg" class="notice-toast notice-toast--error">
+      <div v-if="errorMsg && !activeForm" class="notice-toast notice-toast--error">
         <span>{{ errorMsg }}</span>
       </div>
 
@@ -221,7 +231,7 @@ async function handleSubmitForm() {
             </div>
           </div>
           <button class="btn-mock" @click="openForm('email')">
-            Đổi email
+            Thay đổi
           </button>
         </div>
 
@@ -241,6 +251,9 @@ async function handleSubmitForm() {
             class="cred-input"
             placeholder="Nhập 6 chữ số OTP gửi tới email mới"
           />
+          <div v-if="errorMsg" class="notice-toast notice-toast--error notice-inline">
+            <span>{{ errorMsg }}</span>
+          </div>
           <div class="cred-edit-actions">
             <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
             <button
@@ -291,7 +304,7 @@ async function handleSubmitForm() {
             </div>
           </div>
           <button class="btn-mock" @click="openForm('phone')">
-            Đổi số điện thoại
+            Thay đổi
           </button>
         </div>
 
@@ -311,6 +324,9 @@ async function handleSubmitForm() {
             class="cred-input"
             placeholder="Nhập 6 chữ số OTP (SMS Demo)"
           />
+          <div v-if="errorMsg" class="notice-toast notice-toast--error notice-inline">
+            <span>{{ errorMsg }}</span>
+          </div>
           <div class="cred-edit-actions">
             <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
             <button
@@ -360,7 +376,7 @@ async function handleSubmitForm() {
             </div>
           </div>
           <button class="btn-mock" @click="openForm('password')">
-            Đổi mật khẩu
+            Thay đổi
           </button>
         </div>
 
@@ -394,6 +410,9 @@ async function handleSubmitForm() {
             class="cred-input"
             placeholder="Nhập 6 chữ số OTP"
           />
+          <div v-if="errorMsg" class="notice-toast notice-toast--error notice-inline">
+            <span>{{ errorMsg }}</span>
+          </div>
           <div class="cred-edit-actions">
             <button type="button" class="btn-cancel-sm" :disabled="loading" @click="cancelForm">Hủy</button>
             <button
@@ -675,6 +694,12 @@ async function handleSubmitForm() {
   background-color: #fff1f2;
   color: #be123c;
   border-color: #fecdd3;
+}
+
+.notice-toast.notice-inline {
+  margin: 0;
+  width: 100%;
+  box-sizing: border-box;
 }
 
 .cred-edit-box {

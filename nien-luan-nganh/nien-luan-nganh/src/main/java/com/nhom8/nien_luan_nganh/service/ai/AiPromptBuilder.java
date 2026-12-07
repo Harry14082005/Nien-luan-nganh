@@ -74,10 +74,10 @@ public class AiPromptBuilder {
 
           CRITICAL CONTEXTUAL ADAPTATION INSTRUCTIONS:
           - Carefully analyze the social relationship, seniority/hierarchy, formality level (register), and perspective from the CONVERSATION CONTEXT above.
-          - Reflect this relationship naturally in %s (%s):
-            * Adapt personal pronouns, honorifics, and grammatical formality to fit how the speakers interact.
-            * For register- or pronoun-sensitive languages (e.g., Vietnamese, Japanese, Korean, French, German, Spanish, etc.), NEVER produce stiff literal default pronouns (e.g., avoid generic "bạn/tôi" in Vietnamese when a specific hierarchy like anh/chị/em/bạn/mình is evident; choose the appropriate polite/honorific/casual verb forms and pronouns in Japanese, Korean, French, etc.).
-            * If the conversation context is ambiguous or neutral, maintain a polite, conversational tone.
+          - Reflect this relationship naturally and CONSISTENTLY in %s (%s):
+            * Infer the interpersonal relationship, hierarchy, and formality level from how the speakers address each other in the conversation context.
+            * Choose the most natural pronouns, honorifics, and register for the target language, and KEEP THE SAME pronoun pair and formality level consistently across consecutive turns (do not switch randomly between casual and stiff/formal pronouns).
+            * If the conversation context is ambiguous or neutral, maintain a natural, friendly, and consistent conversational tone.
           """
           .formatted(contextText, targetName, targetLang);
     }

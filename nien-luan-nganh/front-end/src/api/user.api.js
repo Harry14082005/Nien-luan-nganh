@@ -103,9 +103,9 @@ export const getSuggestedUsers = async () => {
   }
 }
 
-export const sendProfileOtp = (purpose, identifier = null) => {
+export const sendProfileOtp = (purpose, identifier = null, oldPassword = null) => {
   return http
-    .post('/users/me/send-otp', { purpose, identifier })
+    .post('/users/me/send-otp', { purpose, identifier, ...(oldPassword ? { oldPassword } : {}) })
     .then((res) => res.data?.data ?? res.data)
 }
 

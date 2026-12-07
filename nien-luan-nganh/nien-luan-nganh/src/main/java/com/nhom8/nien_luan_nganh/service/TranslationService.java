@@ -71,6 +71,8 @@ public class TranslationService {
                 String source = r.source() == null ? "unknown" : normalize(r.source());
                 return new DetectTranslateResult(source, r.translation().trim());
 
+            } catch (AppException e) {
+                throw e;
             } catch (Exception e) {
                 log.warn("detectAndTranslate attempt {} failed: {}", attempt, e.getMessage());
                 if (attempt == 1)
@@ -230,12 +232,16 @@ public class TranslationService {
 
         try {
             return aiService.generateText(prompt).trim();
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("First try failed, retry: {}", e.getMessage());
         }
 
         try {
             return aiService.generateText(prompt).trim();
+        } catch (AppException e) {
+            throw e;
         } catch (Exception e) {
             log.warn("Second try failed, retry: {}", e.getMessage());
             throw new AppException(ErrorCode.TRANSLATION_FAILED);

@@ -482,12 +482,15 @@ export const useChatStore = defineStore('chat', {
 
     // Phòng chat đang mở
     activeRoom: (state) => {
-      return state.rooms.find((r) => String(r.roomId) === String(state.activeRoomId)) || null
+      return (
+        state.rooms.find((r) => String(r.roomId) === String(state.activeRoomId)) ||
+        (state.selfRoom && String(state.selfRoom.roomId) === String(state.activeRoomId) ? state.selfRoom : null)
+      )
     },
 
     // Danh sách phòng đã qua bộ lọc (Tất cả / Chưa đọc / Tìm kiếm) và luôn sắp xếp hoạt động mới nhất lên đầu
     filteredRooms: (state) => {
-      let result = [...state.rooms]
+      let result = state.rooms.filter((r) => r.roomType !== 'SELF')
 
       result.sort((a, b) => {
         const timeA = a.lastMessageAt ? new Date(a.lastMessageAt).getTime() : 0

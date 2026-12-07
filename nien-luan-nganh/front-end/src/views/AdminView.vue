@@ -1,4 +1,4 @@
-﻿<template>
+<template>
   <div class="admin-layout">
     <!-- Top Navbar -->
     <AdminHeader
@@ -88,6 +88,7 @@
             @add-user="openCreateUserModal"
             @edit-user="openEditUserModal"
             @toggle-lock="handleToggleUserLock"
+            @reset-password="handleResetUserPassword"
             @delete-user="handleDeleteUser"
           />
 
@@ -120,6 +121,18 @@
               @revoke="handleRevokeApiKey"
             />
           </div>
+        </section>
+
+        <!-- ============================================================= -->
+        <!-- 3.5. TAB: GIÁM SÁT AI & CHI PHÍ (AI)                          -->
+        <!-- ============================================================= -->
+        <section v-else-if="activeTab === 'ai'" class="tab-pane">
+          <AdminPageHeader
+            title="Giám sát AI & Chi phí"
+            description="Theo dõi lượng token, ngân sách tháng và hạn mức sử dụng Groq AI."
+          />
+
+          <AdminAiUsage />
         </section>
 
         <!-- ============================================================= -->
@@ -174,6 +187,7 @@ import AdminUserTable from '@/components/admin/AdminUserTable.vue'
 import ModalAddUser from '@/components/admin/ModalAddUser.vue'
 import AdminServiceStatus from '@/components/admin/AdminServiceStatus.vue'
 import AdminApiKeys from '@/components/admin/AdminApiKeys.vue'
+import AdminAiUsage from '@/components/admin/AdminAiUsage.vue'
 import AdminActivityLogs from '@/components/admin/AdminActivityLogs.vue'
 import UserProfileEdit from '@/components/settings/UserProfileEdit.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -188,6 +202,7 @@ import {
   updateAdminUser,
   toggleAdminUserLock,
   deleteAdminUser,
+  resetAdminUserPassword,
   getServicesStatus,
   getApiKeys,
   createApiKey,
@@ -388,6 +403,21 @@ async function handleToggleUserLock(user) {
     activityLogs.value = await getActivityLogs(selectedLogAdmin.value)
   } catch (err) {
     alert(err.response?.data?.message || err.message || 'Không thể thay đổi trạng thái tài khoản')
+  }
+}
+
+async function handleResetUserPassword(user) {
+  if (!confirm(`Bạn có chắc muốn khôi phục mật khẩu cho tài khoản "${user.name}" không?`)) return
+  try {
+    const res = await resetAdminUserPassword(user.id)
+    activityLogs.value = await getActivityLogs(selectedLogAdmin.value)
+    if (res?.deliveryMethod === 'EMAIL') {
+      alert(`Đã đặt lại và gửi mật khẩu tạm mới tới email: ${res.target}`)
+    } else {
+      alert(`Đã đặt lại mật khẩu cho "${user.name}".\nMật khẩu tạm mới (chế độ giả lập): ${res?.temporaryPassword || ''}`)
+    }
+  } catch (err) {
+    alert(err?.response?.data?.message || 'Không thể khôi phục mật khẩu cho tài khoản này')
   }
 }
 

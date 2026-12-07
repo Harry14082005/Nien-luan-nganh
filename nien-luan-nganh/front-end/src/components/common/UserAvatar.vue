@@ -45,7 +45,19 @@ const palette = [
   { bg: '#FFF3D6', color: '#B8860B' }, // vàng
 ];
 
+const isSelfNotes = computed(() => !showImage.value && props.name === 'Ghi chú cá nhân');
+
 const avatarStyle = computed(() => {
+  if (isSelfNotes.value) {
+    return {
+      width: `${props.size}px`,
+      height: `${props.size}px`,
+      borderRadius: borderRadius.value,
+      fontSize: `${Math.max(14, Math.round(props.size * 0.42))}px`,
+      backgroundColor: '#e6edfd',
+      color: '#2563eb',
+    };
+  }
   let hash = 0;
   const str = props.name || 'User';
   for (const ch of str) hash = (hash * 31 + ch.charCodeAt(0)) >>> 0;
@@ -76,7 +88,8 @@ const avatarStyle = computed(() => {
       class="avatar-initials"
       :style="avatarStyle"
     >
-      {{ avatarText }}
+      <font-awesome-icon v-if="isSelfNotes" icon="file-lines" />
+      <template v-else>{{ avatarText }}</template>
     </div>
   </div>
 </template>
