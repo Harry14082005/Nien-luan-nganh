@@ -184,6 +184,20 @@ export const useNotificationStore = defineStore('notification', {
       }
     },
 
+    // Xóa 1 thông báo
+    async deleteNotification(notificationId) {
+      const target = this.notifications.find((n) => n.notificationId === notificationId)
+      this.notifications = this.notifications.filter((n) => n.notificationId !== notificationId)
+      if (target && !target.isRead && this.unreadCount > 0) {
+        this.unreadCount -= 1
+      }
+      try {
+        await notificationApi.deleteNotification(notificationId)
+      } catch (err) {
+        console.warn('Lỗi xóa thông báo:', err)
+      }
+    },
+
     // Đóng 1 toast popup
     removeToast(toastId) {
       this.toasts = this.toasts.filter((t) => String(t.id) !== String(toastId))

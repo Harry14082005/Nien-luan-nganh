@@ -31,3 +31,9 @@ export const markAllNotificationsAsRead = async () => {
   const res = await http.patch('/notifications/read-all')
   return res.data?.data ?? res.data?.result ?? res.data
 }
+
+// Xóa 1 thông báo
+export const deleteNotification = async (notificationId) => {
+  const res = await http.delete(`/notifications/${notificationId}`)
+  return res.data?.data ?? res.data?.result ?? res.data
+}

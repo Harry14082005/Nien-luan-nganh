@@ -144,4 +144,15 @@ public class NotificationService {
     public void markAllAsRead(UUID userId) {
         notificationRepository.markAllAsReadByUserId(userId);
     }
+
+    /**
+     * Xóa một thông báo thuộc về người dùng hiện tại.
+     */
+    @Transactional
+    public void deleteNotification(UUID notificationId, UUID userId) {
+        Notification notification = notificationRepository
+                .findByNotificationIdAndUser_UserId(notificationId, userId)
+                .orElseThrow(() -> new AppException(ErrorCode.NOTIFICATION_NOT_FOUND));
+        notificationRepository.delete(notification);
+    }
 }

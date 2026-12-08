@@ -218,6 +218,15 @@ const handleScroll = (e) => {
                     <div v-if="!item.isRead" class="unread-dot" title="Chưa đọc"></div>
                   </div>
                 </div>
+
+                <button
+                  type="button"
+                  class="btn-delete-notif"
+                  title="Xóa thông báo"
+                  @click.stop="notificationStore.deleteNotification(item.notificationId)"
+                >
+                  ×
+                </button>
               </div>
 
               <!-- Loading more spinner -->
@@ -712,5 +721,30 @@ const handleScroll = (e) => {
   .filter {
     padding: 4px 14px 10px 14px;
   }
+}
+
+.btn-delete-notif {
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 50%;
+  background: transparent;
+  color: #94a3b8;
+  font-size: 16px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  align-self: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  padding: 0;
+  margin-left: 4px;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.btn-delete-notif:hover {
+  background: #fee2e2;
+  color: #dc2626;
 }
 </style>

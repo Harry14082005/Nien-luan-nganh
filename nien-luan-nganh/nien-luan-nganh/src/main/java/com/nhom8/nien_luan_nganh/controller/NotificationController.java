@@ -63,4 +63,16 @@ public class NotificationController {
         notificationService.markAllAsRead(currentUserId);
         return ResponseEntity.ok(ApiResponse.success(null, "Đã đánh dấu tất cả thông báo là đã đọc"));
     }
+
+    /**
+     * Xóa một thông báo của người dùng hiện tại.
+     */
+    @DeleteMapping("/{notificationId}")
+    public ResponseEntity<ApiResponse<Void>> deleteNotification(
+            Authentication auth,
+            @PathVariable UUID notificationId) {
+        UUID currentUserId = UUID.fromString(auth.getName());
+        notificationService.deleteNotification(notificationId, currentUserId);
+        return ResponseEntity.ok(ApiResponse.success(null, "Đã xóa thông báo"));
+    }
 }
