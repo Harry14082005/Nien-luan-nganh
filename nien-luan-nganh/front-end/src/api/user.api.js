@@ -16,26 +16,6 @@ export const getImageUrl = (storageKey) => {
   // Trỏ đúng vào endpoint @GetMapping("/{fileName:.+}") của Backend
   return `${BASE_URL}/files/${encodeURIComponent(fileName)}`
 }
-/**
- * Tải ảnh riêng tư cần kèm token và chuyển thành Object URL để hiển thị vào thẻ img.
- * @param {string} storageKey 
- * @returns {Promise<string>} Blob URL tạm thời
- */
-export const fetchPrivateImageUrl = async (storageKey) => {
-  if (!storageKey) return ''
-  if (storageKey.startsWith('http')) return storageKey
-
-  try {
-    const response = await http.get('/files', {
-      params: { storageKey },
-      responseType: 'blob' // Bắt buộc để nhận dữ liệu file binary
-    })
-    return URL.createObjectURL(response.data)
-  } catch (err) {
-    console.error('Không thể tải ảnh riêng tư:', err)
-    return ''
-  }
-}
 
 /**
  * Upload avatar mới cho người dùng hiện tại.
@@ -80,27 +60,6 @@ export const searchUsers = (q, page = 0, size = 20) => {
   return http
     .get('/users/search', { params: { q, page, size } })
     .then((res) => res.data?.data ?? res.data)
-}
-
-/**
- * Lấy danh sách người dùng gợi ý ban đầu (kết hợp tìm theo '@' và '0').
- */
-export const getSuggestedUsers = async () => {
-  try {
-    const [byEmail, byPhone] = await Promise.all([
-      searchUsers('@', 0, 20).catch(() => ({ content: [] })),
-      searchUsers('0', 0, 20).catch(() => ({ content: [] })),
-    ])
-    const list = [...(byEmail?.content || []), ...(byPhone?.content || [])]
-    const seen = new Set()
-    return list.filter((u) => {
-      if (!u || !u.userId || seen.has(u.userId)) return false
-      seen.add(u.userId)
-      return true
-    })
-  } catch {
-    return []
-  }
 }
 
 export const sendProfileOtp = (purpose, identifier = null, oldPassword = null) => {

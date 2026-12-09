@@ -10,12 +10,6 @@ export const getRoomPolls = async (roomId) => {
   return res.data?.data ?? res.data?.result ?? res.data ?? []
 }
 
-// Lấy chi tiết 1 bình chọn
-export const getPollDetail = async (roomId, pollId) => {
-  const res = await http.get(`/room/${roomId}/polls/${pollId}`)
-  return res.data?.data ?? res.data?.result ?? res.data
-}
-
 // Tạo bình chọn mới
 export const createPoll = async (roomId, data) => {
   const res = await http.post(`/room/${roomId}/polls`, data)

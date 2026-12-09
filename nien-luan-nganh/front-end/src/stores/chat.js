@@ -1952,7 +1952,7 @@ export const useChatStore = defineStore('chat', {
           clearTimeout(currentRoomTyping[uId].timer)
         }
 
-        // Tự động hủy trạng thái sau 2giây nếu đối phương ngừng gõ hoặc rớt mạng
+        // Tự động hủy trạng thái sau 2 giây nếu đối phương ngừng gõ hoặc rớt mạng
         const timer = setTimeout(() => {
           const nextRoom = { ...this.typingMap[rId] }
           delete nextRoom[uId]

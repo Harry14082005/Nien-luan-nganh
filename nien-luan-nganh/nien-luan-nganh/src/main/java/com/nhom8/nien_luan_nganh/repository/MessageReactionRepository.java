@@ -9,7 +9,6 @@ import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
 
 import java.util.List;
-import java.util.Optional;
 import java.util.UUID;
 
 @Repository
@@ -18,9 +17,6 @@ public interface MessageReactionRepository extends JpaRepository<MessageReaction
     // Lấy danh sách cảm xúc của một tin nhắn kèm thông tin người dùng (tránh N+1 query)
     @Query("SELECT mr FROM MessageReaction mr JOIN FETCH mr.user WHERE mr.messageReactionId.messageId = :messageId")
     List<MessageReaction> findByMessageIdWithUser(@Param("messageId") UUID messageId);
-
-    // Đếm tổng số cảm xúc của một tin nhắn theo messageId
-    long countByMessageReactionId_MessageId(UUID messageId);
 
     // Xóa toàn bộ cảm xúc của tin nhắn (khi thu hồi)
     // clearAutomatically dam bao Persistence Context duoc don sach, tranh khi ung dung doc lai data cu con sot trong cache

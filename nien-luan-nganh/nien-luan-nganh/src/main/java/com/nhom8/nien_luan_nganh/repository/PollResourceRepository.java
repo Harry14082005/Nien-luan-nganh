@@ -14,10 +14,6 @@ public interface PollResourceRepository extends JpaRepository<PollResource, Poll
     // Tìm liên kết theo pollId
     Optional<PollResource> findByPoll_PollId(UUID pollId);
 
-    // Lấy liên kết theo danh sách pollIds
-    @Query("SELECT pr FROM PollResource pr WHERE pr.poll.pollId IN :pollIds")
-    List<PollResource> findByPoll_PollIdIn(@Param("pollIds") List<UUID> pollIds);
-
     // Tìm liên kết theo messageId
     Optional<PollResource> findByMessage_MessageId(UUID messageId);
 

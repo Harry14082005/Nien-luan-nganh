@@ -172,17 +172,6 @@ export const unpinMessage = (roomId, messageId) => {
 }
 
 /**
- * Tìm kiếm tin nhắn trong phòng chat theo từ khóa (Lightweight Metadata).
- * @param {string} roomId UUID của phòng chat
- * @param {string} q Từ khóa tìm kiếm
- */
-export const searchMessages = (roomId, q) => {
-  return http
-    .get(`/rooms/${roomId}/messages/search`, { params: { q } })
-    .then((res) => res.data?.data ?? res.data)
-}
-
-/**
  * Tìm kiếm tin nhắn chi tiết cho Sidebar Drawer bên phải (Search Preview).
  * @param {string} roomId UUID của phòng chat
  * @param {string} q Từ khóa tìm kiếm
@@ -217,17 +206,6 @@ export const reactMessage = (roomId, messageId, data) => {
 export const removeReaction = (roomId, messageId) => {
   return http
     .delete(`/rooms/${roomId}/messages/${messageId}/reactions`)
-    .then((res) => res.data?.data ?? res.data?.result ?? res.data)
-}
-
-/**
- * Xem danh sách cảm xúc đã thả trên tin nhắn.
- * @param {string} roomId UUID của phòng chat
- * @param {string} messageId UUID của tin nhắn
- */
-export const getMessageReactions = (roomId, messageId) => {
-  return http
-    .get(`/rooms/${roomId}/messages/${messageId}/reactions`)
     .then((res) => res.data?.data ?? res.data?.result ?? res.data)
 }
 

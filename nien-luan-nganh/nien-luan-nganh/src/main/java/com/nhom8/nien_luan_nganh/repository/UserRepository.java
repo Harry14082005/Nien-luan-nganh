@@ -23,8 +23,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     boolean existsByEmail(String email);
 
-    Optional<User> findByPhoneNumber(String phoneNumber);
-
     boolean existsByPhoneNumber(String phoneNumber);
 
     // tim ban be
@@ -44,9 +42,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
             @Param("query") String query,
             @Param("currentUserId") UUID currentUserId,
             Pageable pageable);
-
-    // Bo loc cua Admin
-    List<User> findByIsBanned(Boolean isBanned);
 
     List<User> findByRole(UserRole role);
 

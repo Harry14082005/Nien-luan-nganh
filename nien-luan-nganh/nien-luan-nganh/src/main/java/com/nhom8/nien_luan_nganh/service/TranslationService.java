@@ -227,27 +227,6 @@ public class TranslationService {
         return l.contains("-") ? l.substring(0, l.indexOf('-')) : l; // vi-VN -> vi
     }
 
-    private String translatedWithRetry(String content, String targetLanguage) {
-        String prompt = AiPromptBuilder.translatePrompt(content, targetLanguage);
-
-        try {
-            return aiService.generateText(prompt).trim();
-        } catch (AppException e) {
-            throw e;
-        } catch (Exception e) {
-            log.warn("First try failed, retry: {}", e.getMessage());
-        }
-
-        try {
-            return aiService.generateText(prompt).trim();
-        } catch (AppException e) {
-            throw e;
-        } catch (Exception e) {
-            log.warn("Second try failed, retry: {}", e.getMessage());
-            throw new AppException(ErrorCode.TRANSLATION_FAILED);
-        }
-    }
-
     private User getUserOrThrow(UUID userId) {
         return userRepository.findById(userId).orElseThrow(
                 () -> new AppException(ErrorCode.USER_NOT_EXISTED));

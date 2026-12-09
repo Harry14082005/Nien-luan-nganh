@@ -120,17 +120,6 @@ export const getRoomReminders = (roomId) => {
 }
 
 /**
- * 3. Xem chi tiết một lịch hẹn cụ thể
- * @param {string} roomId UUID của phòng chat
- * @param {string} reminderId UUID của lịch hẹn
- */
-export const getReminderDetail = (roomId, reminderId) => {
-  return http
-    .get(`/rooms/${roomId}/reminders/${reminderId}`)
-    .then((res) => res.data?.data ?? res.data?.result ?? res.data)
-}
-
-/**
  * 4. Phản hồi tham gia / từ chối lịch hẹn (RSVP: 'ACCEPTED' | 'DECLINED')
  * @param {string} roomId UUID của phòng chat
  * @param {string} reminderId UUID của lịch hẹn

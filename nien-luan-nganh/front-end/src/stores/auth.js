@@ -54,7 +54,7 @@ export const useAuthStore = defineStore('auth', {
       const hasRefreshToken = !!localStorage.getItem('refreshToken')
       if (hasRefreshToken && (!this.accessToken || isTokenExpired(this.accessToken, 60))) {
         try {
-          console.log('🔄 [AuthStore] Access token sắp/đã hết hạn, tiến hành làm mới token...')
+          console.log('[AuthStore] Access token sắp/đã hết hạn, tiến hành làm mới token...')
           const newToken = await refreshAccessToken()
           if (newToken) {
             this.accessToken = newToken
@@ -115,6 +115,7 @@ export const useAuthStore = defineStore('auth', {
         localStorage.setItem('currentUser', JSON.stringify(this.user))
       }
       if (this.accessToken) {
+        //Goi de ket noi WS
         initGlobalWebSocket(this.accessToken)
       }
     },

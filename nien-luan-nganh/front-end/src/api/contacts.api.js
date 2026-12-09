@@ -52,8 +52,6 @@ export const unblockUser = (userIdOrContact) => {
 export const getBlockedUsers = ({ page = 0, size = 50 } = {}) =>
   http.get('/friendships', { params: { status: 'BLOCKED', page, size } }).then((r) => r.data.data)
 
-export const blockFriendship = blockUser
-
 // █████████████████████████████████████████████████████████████████████████████
 // PHẦN 3: HÀM TIỆN ÍCH CHUYỂN ĐỔI DỮ LIỆU DANH BẠ & TRẠNG THÁI ONLINE
 // █████████████████████████████████████████████████████████████████████████████

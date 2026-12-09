@@ -32,18 +32,6 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
                         "ORDER BY m.createdAt DESC", countQuery = "SELECT COUNT(m) FROM Message m WHERE m.room.roomId = :roomId")
         Page<Message> findByRoom_RoomIdOrderByCreatedAtDesc(@Param("roomId") UUID roomId, Pageable pageable);
 
-        // Cuon de xem tin nhan cu - Cursor-based pagination - infinite scroll
-        @Query(value = "SELECT m FROM Message m " +
-                        "LEFT JOIN FETCH m.sender " +
-                        "LEFT JOIN FETCH m.repliedMessage rm " +
-                        "LEFT JOIN FETCH rm.sender " +
-                        "WHERE m.room.roomId = :roomId " +
-                        "AND m.createdAt < (SELECT m2.createdAt FROM Message m2 WHERE m2.messageId = :before) " +
-                        "ORDER BY m.createdAt DESC", countQuery = "SELECT COUNT(m) FROM Message m WHERE m.room.roomId = :roomId "
-                                        +
-                                        "AND m.createdAt < (SELECT m2.createdAt FROM Message m2 WHERE m2.messageId = :before)")
-        Page<Message> findByRoomIdBefore(@Param("roomId") UUID roomId, @Param("before") UUID before, Pageable pageable);
-
         @Query("SELECT m FROM Message m " +
                         "LEFT JOIN FETCH m.sender " +
                         "LEFT JOIN FETCH m.repliedMessage rm " +
@@ -53,19 +41,6 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
                         "ORDER BY m.createdAt DESC")
         List<Message> findOlderAround(@Param("roomId") UUID roomId, @Param("createdAt") LocalDateTime createdAt,
                         Pageable pageable);
-
-        @Query("SELECT m FROM Message m " +
-                        "LEFT JOIN FETCH m.sender " +
-                        "LEFT JOIN FETCH m.repliedMessage rm " +
-                        "LEFT JOIN FETCH rm.sender " +
-                        "WHERE m.room.roomId = :roomId " +
-                        "AND m.createdAt > :createdAt " +
-                        "ORDER BY m.createdAt ASC")
-        List<Message> findNewerAround(@Param("roomId") UUID roomId, @Param("createdAt") LocalDateTime createdAt,
-                        Pageable pageable);
-
-        @Query("SELECT COUNT(m) > 0 FROM Message m WHERE m.room.roomId = :roomId AND m.createdAt < :createdAt")
-        boolean existsOlderThan(@Param("roomId") UUID roomId, @Param("createdAt") LocalDateTime createdAt);
 
         @Query("SELECT m FROM Message m " +
                         "LEFT JOIN FETCH m.sender " +
@@ -183,9 +158,6 @@ public interface MessageRepository extends JpaRepository<Message, UUID> {
                         "GROUP BY DATE(created_at) " +
                         "ORDER BY msg_date ASC", nativeQuery = true)
         List<Object[]> countMessagesGroupedByDate(@Param("startDate") LocalDateTime startDate);
-
-        // 2. Thống kê theo loại tin nhắn (TEXT, IMAGE, FILE...)
-        long countByMessageType(MessageType messageType);
 
         @Query(value = "SELECT COUNT(*) FROM messages WHERE created_at >= :start AND message_type IN ('IMAGE', 'FILE')", nativeQuery = true)
         long countMediaMessagesToday(@Param("start") LocalDateTime start);

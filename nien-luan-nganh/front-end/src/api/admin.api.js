@@ -256,16 +256,6 @@ export const getMessageTraffic = async (days = 7) => {
   }
 }
 
-/** 4. Cảnh báo hệ thống */
-export const getSystemAlerts = async () => {
-  try {
-    const res = await http.get('/admin/overview/alerts')
-    return res.data?.data ?? res.data ?? MOCK_SYSTEM_ALERTS
-  } catch {
-    return MOCK_SYSTEM_ALERTS
-  }
-}
-
 /** 5. Trạng thái API */
 export const getApiStatus = async () => {
   try {
@@ -322,12 +312,6 @@ export const toggleAdminUserLock = async (userId, currentStatus) => {
 /** 9. Cập nhật thông tin người dùng */
 export const updateAdminUser = async (userId, data) => {
   const res = await http.put(`/admin/users/${userId}`, data)
-  return res.data?.data ?? res.data
-}
-
-/** 10. Cập nhật quyền người dùng */
-export const updateAdminUserRole = async (userId, role) => {
-  const res = await http.put(`/admin/users/${userId}/role`, { role })
   return res.data?.data ?? res.data
 }
 
@@ -391,26 +375,6 @@ export const revokeApiKey = async (keyId) => {
       MOCK_API_KEYS.splice(idx, 1)
     }
     return { success: true }
-  }
-}
-
-/** 15. Cấu hình hệ thống (Webhooks, Rate Limit, Tự đăng ký) */
-export const getSystemConfig = async () => {
-  try {
-    const res = await http.get('/admin/config')
-    return res.data?.data ?? res.data ?? MOCK_SYSTEM_CONFIG
-  } catch {
-    return { ...MOCK_SYSTEM_CONFIG }
-  }
-}
-
-export const saveSystemConfig = async (configData) => {
-  try {
-    const res = await http.put('/admin/config', configData)
-    return res.data?.data ?? res.data
-  } catch {
-    Object.assign(MOCK_SYSTEM_CONFIG, configData)
-    return { ...MOCK_SYSTEM_CONFIG }
   }
 }
 

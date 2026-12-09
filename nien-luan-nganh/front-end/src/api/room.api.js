@@ -13,14 +13,6 @@ export const getRooms = (params = {}) => {
 }
 
 /**
- * Lấy thông tin chi tiết một phòng chat.
- * @param {string} roomId
- */
-export const getRoom = (roomId) => {
-  return http.get(`/rooms/${roomId}`).then((res) => res.data?.data ?? res.data)
-}
-
-/**
  * Tạo hoặc lấy phòng chat 1-1 (DIRECT) với một người dùng khác.
  * Backend: POST /api/v1/rooms/direct — Body: { userId }
  * @param {string} userId UUID của người dùng muốn nhắn tin cùng

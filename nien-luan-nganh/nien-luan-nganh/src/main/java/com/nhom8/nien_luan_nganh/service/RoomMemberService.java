@@ -494,15 +494,6 @@ public class RoomMemberService {
         return nextValue;
     }
 
-    // xem 1 thành viên
-    @Transactional(readOnly = true)
-    public RoomMemberResponse getMember(UUID roomId, UUID targetUserId, UUID currentUserId) {
-        // phải là thành viên thì mới xem được
-        getActiveMemberOrThrow(roomId, currentUserId);
-
-        return roomMemberMapper.toRoomMemberResponse(getRoomMemberOrThrow(roomId, targetUserId));
-    }
-
     // xem một đống thành viên trong phòng
     @Transactional(readOnly = true)
     public List<RoomMemberResponse> getMembers(UUID roomId, RoomMemberStatus status, UUID currentUserId) {
@@ -833,17 +824,6 @@ public class RoomMemberService {
             throw new AppException(ErrorCode.NOT_ROOM_MEMBER);
         }
         return member;
-    }
-
-    // tin nhắn phải tồn tại và thuộc đúng phòng
-    private Message getMessageInRoomOrThrow(UUID roomId, UUID messageId) {
-        Message message = messageRepository.findById(messageId)
-                .orElseThrow(() -> new AppException(ErrorCode.MESSAGE_NOT_FOUND));
-
-        if (!message.getRoom().getRoomId().equals(roomId)) {
-            throw new AppException(ErrorCode.INVALID_INPUT);
-        }
-        return message;
     }
 
     // tin nhắn mới có mới hơn mốc hiện tại không
