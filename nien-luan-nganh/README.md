@@ -1,8 +1,8 @@
-# Ứng Dụng Web Nhắn Tin & Kết Nối Cộng Đồng Tích Hợp Trợ Lý AI
+# Web nhắn tin tích hợp trợ lý ảo AI (Feam)
 
 > **ĐỀ TÀI NIÊN LUẬN NGÀNH KỸ THUẬT PHẦN MỀM**  
 > **Nhóm thực hiện:** Nhóm 8  
-> **Tên đề tài:** *Xây dựng ứng dụng Web nhắn tin và kết nối cộng đồng tích hợp trợ lý AI thông minh (Web Chat AI Assistant)*
+> **Tên đề tài:** *Web nhắn tin tích hợp trợ lý ảo AI*
 
 ---
 
@@ -20,9 +20,9 @@
 
 | Thành viên | Trách nhiệm & Module chức năng đảm nhiệm |
 | :--- | :--- |
-| **PT** | • Đăng ký, đăng nhập, quản lý tài khoản & thông tin cá nhân.<br>• Tìm kiếm người dùng, tìm kiếm cuộc trò chuyện.<br>• Ghim tin nhắn, quản lý lịch sử trò chuyện.<br>• Tích hợp AI dịch nội dung tin nhắn. |
-| **CNT** | • Nhắn tin cá nhân (1:1) và nhắn tin nhóm (Group Chat).<br>• Tạo và quản lý nhóm chat, phân quyền thành viên (OWNER, ADMIN, MEMBER).<br>• Gửi các loại nội dung: văn bản, hình ảnh, file đính kèm.<br>• Tích hợp AI phát hiện nội dung cần biểu quyết → hỗ trợ tạo Poll. |
-| **Kiet** | • Tạo và quản lý lịch hẹn (Reminder) & bình chọn (Poll).<br>• Hệ thống thông báo thời gian thực cho người dùng (Notification).<br>• Tích hợp AI phát hiện nội dung lịch hẹn → hỗ trợ tạo sự kiện/lịch. |
+| **Phú Thịnh** | • Đăng ký, đăng nhập, quản lý tài khoản & thông tin cá nhân.<br>• Tìm kiếm người dùng, tìm kiếm cuộc trò chuyện.<br>• Ghim tin nhắn, quản lý lịch sử trò chuyện.<br>• Tích hợp AI dịch nội dung tin nhắn. |
+| **Ngọc Thịnh** | • Nhắn tin cá nhân (1:1) và nhắn tin nhóm (Group Chat).<br>• Tạo và quản lý nhóm chat, phân quyền thành viên (OWNER, ADMIN, MEMBER).<br>• Gửi các loại nội dung: văn bản, hình ảnh, file đính kèm.<br>• Tích hợp AI phát hiện nội dung cần biểu quyết → hỗ trợ tạo Poll. |
+| **Tuấn Kiệt** | • Tạo và quản lý lịch hẹn (Reminder) & bình chọn (Poll).<br>• Hệ thống thông báo thời gian thực cho người dùng (Notification).<br>• Tích hợp AI phát hiện nội dung lịch hẹn → hỗ trợ tạo sự kiện/lịch. |
 
 ---
 
@@ -112,11 +112,11 @@ Cơ sở dữ liệu bao gồm 15 bảng liên kết chặt chẽ:
 1. Đảm bảo MySQL Server đang chạy trên cổng `3306`.
 2. Mở file `nien-luan-nganh/src/main/resources/application.properties` và kiểm tra thông tin kết nối:
    ```properties
-   spring.datasource.url=jdbc:mysql://localhost:3306/aichat_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
+   spring.datasource.url=jdbc:mysql://localhost:3306/chat_db?createDatabaseIfNotExist=true&useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&characterEncoding=UTF-8
    spring.datasource.username=root
-   spring.datasource.password=kanekiken0
+   spring.datasource.password=root
    ```
-   *(Hibernate sẽ tự động tạo CSDL `aichat_db` và khởi tạo toàn bộ 15 bảng khi server chạy lần đầu).*
+   *(Hibernate sẽ tự động tạo CSDL `chat_db` và khởi tạo các bảng khi server chạy lần đầu).*
    > 💡 Xem thêm tài liệu chi tiết cho Backend tại: [`nien-luan-nganh/README.md`](file:///d:/Nien-luan-nganh/nien-luan-nganh/nien-luan-nganh/README.md)
 
 
@@ -153,11 +153,11 @@ npm run dev
 - [x] Thiết kế mô hình dữ liệu (ERD) & 19 Entity quan hệ chặt chẽ.
 - [x] Xây dựng tầng 15 Repository với Cursor-based pagination và tối ưu JPQL.
 - [x] Cấu hình MySQL Server & tự động khởi tạo cấu trúc bảng với Hibernate.
-- [ ] Xây dựng Module Authentication: Đăng ký, Đăng nhập, JWT Token, Phân quyền người dùng.
-- [ ] Xây dựng RESTful API cho Bạn bè (Friendship) và Quản lý tài khoản (User).
-- [ ] Xây dựng RESTful API cho Phòng chat (Room) và Tin nhắn (Message).
-- [ ] Cấu hình WebSocket (STOMP) phục vụ gửi/nhận tin nhắn và thông báo Real-time.
-- [ ] Xây dựng Module Bình chọn (Poll) và Lịch hẹn (Reminder).
-- [ ] Tích hợp Trí tuệ Nhân tạo (Gemini AI Client): Dịch tin nhắn, bóc tách sự kiện/lịch hẹn, gợi ý biểu quyết.
-- [ ] Xây dựng và hoàn thiện giao diện người dùng (Vue 3, Pinia, Vue Router).
-- [ ] Kiểm thử toàn diện hệ thống và đóng gói sản phẩm.
+- [x] Xây dựng Module Authentication: Đăng ký, Đăng nhập, OTP Email, JWT Token, Phân quyền người dùng.
+- [x] Xây dựng RESTful API cho Bạn bè (Friendship) và Quản lý tài khoản (User).
+- [x] Xây dựng RESTful API cho Phòng chat (Room) và Tin nhắn (Message).
+- [x] Cấu hình WebSocket (STOMP) phục vụ gửi/nhận tin nhắn và thông báo Real-time.
+- [x] Xây dựng Module Bình chọn (Poll) và Lịch hẹn (Reminder).
+- [x] Tích hợp Trí tuệ Nhân tạo (Groq AI): Dịch tin nhắn, bóc tách sự kiện/lịch hẹn, gợi ý biểu quyết, giám sát token & chi phí.
+- [x] Xây dựng và hoàn thiện giao diện người dùng & trang quản trị Admin (Vue 3, Pinia, Vue Router, PWA).
+- [x] Kiểm thử hệ thống và đóng gói sản phẩm.
